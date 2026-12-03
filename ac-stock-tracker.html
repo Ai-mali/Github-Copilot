@@ -10071,7 +10071,7 @@ body:not(.theme-light) .licm-banner-chip { background: rgba(255,255,255,.08); }
     </div>
     <div class="cat-scroll">
       <table class="cat-table">
-        <thead><tr><th style="width:190px">Model</th><th>Category</th><th style="width:130px">Type</th><th style="width:76px">HP</th><th style="width:170px">Pair (outdoor)</th><th style="width:100px"></th></tr></thead>
+        <thead><tr><th style="width:165px">Model</th><th>Category</th><th style="width:108px">Type</th><th style="width:64px">HP</th><th style="width:250px">Pair (outdoor)</th><th style="width:92px"></th></tr></thead>
         <tbody id="cat-body"></tbody>
       </table>
       <div class="cat-empty" id="cat-empty" style="display:none;"></div>
@@ -17955,7 +17955,7 @@ function catRender() {
   // the two tabs never overlap: "All models" = already catalogued, "Needs category" = the rest
   const list = CAT.rows.filter(r => r.home === CAT.tab && (!CAT.q || r.model.toLowerCase().includes(CAT.q)));
   const e = escapeHtml;
-  const cell = (r, f, ph, dl) => `<span class="cat-fld${r[f] ? ' has-val' : ''}"><input type="text" data-f="${f}" placeholder="${ph}" autocomplete="off"${dl ? ` list="${dl}"` : ' data-sug="1"'} value="${e(r[f])}" onchange="catChange(${r.id},'${f}',this.value,this)" oninput="catInput(this,${r.id},'${f}')"><button type="button" class="cat-x" tabindex="-1" title="Clear" onmousedown="event.preventDefault()" onclick="catClear(${r.id},'${f}')">&times;</button></span>`;
+  const cell = (r, f, ph, dl) => `<span class="cat-fld${r[f] ? ' has-val' : ''}"><input type="text" data-f="${f}" placeholder="${ph}" autocomplete="off"${dl ? ` list="${dl}"` : ' data-sug="1"'}${f === 'pair' && r[f] ? ` title="${e(r[f].split('/').join(' / '))}"` : ''} value="${e(r[f])}" onchange="catChange(${r.id},'${f}',this.value,this)" oninput="catInput(this,${r.id},'${f}')"><button type="button" class="cat-x" tabindex="-1" title="Clear" onmousedown="event.preventDefault()" onclick="catClear(${r.id},'${f}')">&times;</button></span>`;
   body.innerHTML = list.map(r => {
     const modelCell = r.isNew
       ? `<input class="cat-model" type="text" data-f="model" placeholder="Model name" autocomplete="off" value="${e(r.model)}" onchange="catChange(${r.id},'model',this.value,this)" oninput="catPreview(${r.id},'model',this.value)">`

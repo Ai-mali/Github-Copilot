@@ -4,6 +4,9 @@ Newest first. **Every change adds an entry here and bumps `VERSION`** (one line,
 Version rule: `MAJOR.MINOR.PATCH` - PATCH = small fix / polish, MINOR = new feature or Excel schema change, MAJOR = big redesign.
 The version shows under the app name in the title bar and in the exe file name (`VRE AC Stock v<version>.exe`).
 
+## 1.4.32 - 2026-12-03
+- Fixed: the Available export (manual format), the Model Catalog preview and the pair hover always write the pair as indoor/outdoor. A catalog row typed the other way round (outdoor model such as RZFC71AGV1 in the Model column, indoor FCFC71AV1 in the Pair column) no longer shows as "RZFC71AGV1/FCFC71AV1"; it now reads "FCFC71AV1/RZFC71AGV1". The "without indoor / without outdoor" note follows the same fix.
+
 ## 1.4.31 - 2026-12-03
 - Fixed: with a date picker open on Stock Out (Date Out), the resize bar between Dispatch & Checkout and the staging cart showed its hover line through the calendar and could be dragged. All panel resize handles are now disabled while any date picker is open.
 

@@ -13883,12 +13883,16 @@ function renderSerialMiddle(text, query) {
 
 // ---- Indoor / outdoor pairs (from the Model Catalog) -------------------
 // DB.catPairs: lower-case model -> { model, partners: [names], role }.
+/* Daikin outdoor models start with R, indoor with F: always read indoor/outdoor,
+   even when a catalog row was typed the other way round. */
+function looksOutdoor(name) { return /^R/i.test(String(name || '').trim()); }
 function setCatPairs(entries) {
   const map = {};
   const outdoors = {};
   (entries || []).forEach(e => {
-    const m = String(e.model || '').trim(), o = String(e.pair || '').trim();
+    let m = String(e.model || '').trim(), o = String(e.pair || '').trim();
     if (!m || !o) return;
+    if (looksOutdoor(m) && !looksOutdoor(o)) [m, o] = [o, m];
     map[m.toLowerCase()] = { model: m, partners: [o], role: 'indoor' };
     (outdoors[o.toLowerCase()] = outdoors[o.toLowerCase()] || { model: o, partners: [], role: 'outdoor' }).partners.push(m);
   });
@@ -17877,7 +17881,7 @@ function catPreview(id, field, override) {
   const v = f => (override !== undefined && f === field) ? override : r[f];
   const e = escapeHtml, hl = (...fs) => fs.includes(field) ? ' class="hl"' : '';
   const model = v('model') || '…', pair = v('pair');
-  const set = pair ? `${e(model)}/${e(pair)}` : e(model);
+  const set = pair ? ((looksOutdoor(model) && !looksOutdoor(pair)) ? `${e(pair)}/${e(model)}` : `${e(model)}/${e(pair)}`) : e(model);
   const cat = v('category') || 'Other';
   const u = _catUnits(v('model'), pair);
   const titles = {

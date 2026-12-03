@@ -211,6 +211,11 @@ def _roman(n: int) -> str:
 _PAIR_REQUIRED = {"wall mounted", "ceiling cassette", "conceal duct"}
 
 
+def _looks_outdoor(model):
+    """Daikin outdoor models start with R (RZFC.., RC.., RKU..), indoor with F."""
+    return bool(re.match(r"^R", str(model or "").strip(), re.I))
+
+
 def _manual_groups(stock, booked, catalog):
     """Group the stock into the manual layout.
     Returns [(category, [row dict, ...]), ...] - categories in catalog order,
@@ -261,6 +266,10 @@ def _manual_groups(stock, booked, catalog):
                 continue
             ok = okeys[0] if okeys else (b, e["pair"])
             consumed.update((ik, ok))
+            # the label always reads indoor/outdoor, even when the catalog row
+            # was typed the other way round (outdoor in the Model column)
+            if _looks_outdoor(ik[1]) and not _looks_outdoor(ok[1]):
+                ik, ok = ok, ik
             (si, bi), (so, bo) = counts(ik), counts(ok)
             s, bk = min(si, so), min(bi, bo)
             extras = []

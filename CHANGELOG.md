@@ -4,6 +4,9 @@ Newest first. **Every change adds an entry here and bumps `VERSION`** (one line,
 Version rule: `MAJOR.MINOR.PATCH` - PATCH = small fix / polish, MINOR = new feature or Excel schema change, MAJOR = big redesign.
 The version shows under the app name in the title bar and in the exe file name (`VRE AC Stock v<version>.exe`).
 
+## 1.4.30 - 2026-12-03
+- Changed: Sell Record Date In problem marker redesigned. Instead of a "Fix" button in the Dispatched column, the Date In is shown in amber with a small clickable ⚠ icon (group row and each unit) that opens the Fix Date In dialog.
+
 ## 1.4.29 - 2026-12-03
 - Changed: Stock In "Date In" is no longer auto-filled with today. It starts empty ("Select date", amber) and must be picked with the date picker; Commit is blocked with a hint until it is chosen, and it clears again once the batch is fully committed.
 - Fixed: a Date Out earlier than the Date In is now impossible. The Stock Out date picker disables days before the newest Date In of the staged units and shows a red warning, Complete Checkout is blocked, the Reschedule picker has the same minimum, and the backend rejects it too (stock-out and reschedule). A stale Date Out left over from earlier days resets to today when Stock Out opens (unless you picked one).

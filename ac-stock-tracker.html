@@ -8922,9 +8922,9 @@ body:not(.theme-light) .licm-banner-chip { background: rgba(255,255,255,.08); }
 .cart-date-warn { display: none; margin-top: 5px; font-size: 11px; font-weight: 600; color: #ef4444; line-height: 1.35; }
 .cart-date-warn.show { display: block; }
 #dispatch-date-out-picker.dp-bad .datepicker-trigger { border-color: #ef4444; }
-.tl-date-warn { color: #f59e0b; font-weight: 700; margin-left: 3px; cursor: help; }
-.tl-fix-btn { border: 1px solid #f59e0b; background: rgba(245, 158, 11, .14); border-radius: 999px; padding: 1px 8px; font-size: 10.5px; cursor: pointer; line-height: 1.5; }
-.tl-fix-btn:hover { background: rgba(245, 158, 11, .3); }
+.tl-fix-ico { flex: none; border: 0; background: rgba(245, 158, 11, .16); color: #f59e0b; width: 18px; height: 18px; padding: 0; border-radius: 50%; font-size: 11px; line-height: 18px; cursor: pointer; }
+.tl-fix-ico:hover { background: rgba(245, 158, 11, .38); }
+.tl-date .tl-date-bad { color: #f59e0b; font-weight: 700; }
 </style>
 </head>
 <body class="free-scroll-mode">
@@ -16694,10 +16694,10 @@ function renderTrackTable(list, modelColors) {
     const a = parseDateAny(r.dateIn), b = parseDateAny(r.dateOut);
     return a && b && b < a;
   });
-  const dateOutHTML = (label, attr, hit, items, fixArgs) => {
-    if (!outBeforeIn(items)) return dateHTML(label, attr, hit);
-    return `<div class="tl-date tl-center" data-moves ${attr} title="Date Out is earlier than Date In - click Fix to correct the Date In">${calSvg}<span${hit ? ' style="color:var(--green-bright); font-weight:600;"' : ''}>${escapeHtml(label)}</span><button type="button" class="tl-date-warn tl-fix-btn" onclick="event.stopPropagation(); openFixDateIn(${fixArgs})">&#9888; Fix</button></div>`;
-  };
+  /* The wrong value is the Date In: show it amber with a clickable warning
+     icon that opens "Fix Date In" (icon replaces the calendar, so no extra width). */
+  const dateInWarnHTML = (label, attr, fixArgs) =>
+    `<div class="tl-date tl-center" data-moves ${attr} title="Date In is later than the Date Out - click the icon to fix it"><button type="button" class="tl-fix-ico" aria-label="Fix Date In" onclick="event.stopPropagation(); openFixDateIn(${fixArgs})">&#9888;</button><span class="tl-date-bad">${escapeHtml(label)}</span></div>`;
   const warrHTML = (items, attr) =>
     `<div class="tl-center" data-moves ${attr}>${tlWarrantyCell(items)}</div>`;
 
@@ -16717,8 +16717,12 @@ function renderTrackTable(list, modelColors) {
       }
       case 'customer': return destHTML(g.customer, '');
       case 'dateIn':
+        if (outBeforeIn(g.items)) {
+          const days = [...new Set(g.items.map(r => String(r.dateIn || '').slice(0, 10)))];
+          return dateInWarnHTML(days.length <= 1 ? tlFmtDate(days[0] || '') : tlDateInLabel(g.items), '', `${DB.trackPage * size + gi}`);
+        }
         return dateInRangeHTML(g.items, '', dIn && g.items.some(r => dateMatchesQ(r.dateIn, dIn)));
-      case 'dateOut':  return dateOutHTML(tlFmtDateTime(g.dateOut), '', dOut && dateMatchesQ(g.dateOut, dOut), g.items, `${DB.trackPage * size + gi}`);
+      case 'dateOut':  return dateHTML(tlFmtDateTime(g.dateOut), '', dOut && dateMatchesQ(g.dateOut, dOut));
       case 'warranty': return warrHTML(g.items, '');
       case 'qty':      return `<div class="tl-center"><span class="tl-qty"><strong style="--brand-c:${mc};">${g.items.length}</strong> ${g.items.length === 1 ? 'pc' : 'pcs'}</span></div>`;
       case 'status': {
@@ -16736,8 +16740,10 @@ function renderTrackTable(list, modelColors) {
     const attr = `style="grid-column:${L.pos[key]}"`;
     switch (key) {
       case 'customer': return destHTML(r.customer, attr);
-      case 'dateIn':   return dateHTML(tlFmtDate(r.dateIn), attr, dIn && dateMatchesQ(r.dateIn, dIn));
-      case 'dateOut':  return dateOutHTML(tlFmtDateTime(r.dateOut), attr, dOut && dateMatchesQ(r.dateOut, dOut), [r], `-1, '${escapeHtml(escapeJs(r.serial))}', '${escapeHtml(escapeJs(r.model))}'`);
+      case 'dateIn':
+        if (outBeforeIn([r])) return dateInWarnHTML(tlFmtDate(r.dateIn), attr, `-1, '${escapeHtml(escapeJs(r.serial))}', '${escapeHtml(escapeJs(r.model))}'`);
+        return dateHTML(tlFmtDate(r.dateIn), attr, dIn && dateMatchesQ(r.dateIn, dIn));
+      case 'dateOut':  return dateHTML(tlFmtDateTime(r.dateOut), attr, dOut && dateMatchesQ(r.dateOut, dOut));
       case 'warranty': return warrHTML([r], attr);
       case 'qty':      return `<div class="tl-u-qty" ${attr}>1 pc</div>`;
     }

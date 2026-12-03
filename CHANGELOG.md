@@ -4,6 +4,9 @@ Newest first. **Every change adds an entry here and bumps `VERSION`** (one line,
 Version rule: `MAJOR.MINOR.PATCH` - PATCH = small fix / polish, MINOR = new feature or Excel schema change, MAJOR = big redesign.
 The version shows under the app name in the title bar and in the exe file name (`VRE AC Stock v<version>.exe`).
 
+## 1.4.31 - 2026-12-03
+- Fixed: with a date picker open on Stock Out (Date Out), the resize bar between Dispatch & Checkout and the staging cart showed its hover line through the calendar and could be dragged. All panel resize handles are now disabled while any date picker is open.
+
 ## 1.4.30 - 2026-12-03
 - Changed: Sell Record Date In problem marker redesigned. Instead of a "Fix" button in the Dispatched column, the Date In is shown in amber with a small clickable ⚠ icon (group row and each unit) that opens the Fix Date In dialog.
 

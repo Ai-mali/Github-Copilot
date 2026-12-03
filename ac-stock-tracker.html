@@ -6732,6 +6732,9 @@ body.theme-light .rs-time-pop {
 .so-vsplit::before { content: ""; position: absolute; left: 0; right: 0; top: -5px; bottom: -5px; }
 .so-vsplit::after { content: ""; position: absolute; left: 30%; right: 30%; top: 1px; height: 2px; border-radius: 2px; background: transparent; transition: background .15s; }
 .so-vsplit:hover::after, .so-vsplit.dragging::after { background: rgba(38, 208, 124, 0.55); }
+/* While a date picker is open its popover can overlap a resize handle (the
+   handle sits above it): freeze every handle so hover/drag never hits it. */
+body:has(.custom-datepicker.open) :is(.so-vsplit, .stockout-right-resizer, .tl-side-resizer, .return-left-resizer, .stock-in-col-resize-handle) { pointer-events: none; }
 @media (min-width: 1121px) {
   #stockout-right-sidebar.so-split-custom { height: calc(100vh - 60px); }
   body.is-desktop-shell #stockout-right-sidebar.so-split-custom { height: calc(100vh - 44px); }

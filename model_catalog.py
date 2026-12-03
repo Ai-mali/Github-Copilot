@@ -18,6 +18,7 @@ listed here are exported in an "Other" group at the bottom.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 from pathlib import Path
 
@@ -197,35 +198,44 @@ def _clean_hp(v):
     return int(f) if f == int(f) else f
 
 
+def split_pair(pair) -> list[str]:
+    """The outdoor models of a row: 'A/B' (or 'A, B') -> ['A', 'B'], in order, no duplicates."""
+    out, seen = [], set()
+    for part in re.split(r"[/,;]", str(pair or "")):
+        part = part.strip()
+        if part and part.lower() not in seen:
+            seen.add(part.lower())
+            out.append(part)
+    return out
+
+
 def validate_entries(raw) -> tuple[list[dict] | None, str]:
     """Clean the rows sent by the Model Catalog window.
     Returns (entries, "") or (None, error message). Rows without a model or a
-    category are dropped; a model may appear once; an outdoor (pair) model can
-    belong to only one indoor row."""
+    category are dropped; a model may appear once. A row can list several
+    interchangeable outdoor models ('A/B'); an outdoor model may be shared by
+    several indoor rows (their stock is counted as one pool)."""
     if not isinstance(raw, list):
         return None, "Invalid catalog data"
-    out, seen, claimed = [], set(), {}
+    out, seen = [], set()
     for r in raw:
         if not isinstance(r, dict):
             continue
+        outs = split_pair(r.get("pair"))
         e = _entry(r.get("model"), r.get("category"), r.get("type"),
-                   _clean_hp(r.get("hp")), r.get("pair"))
+                   _clean_hp(r.get("hp")), "/".join(outs))
         if not e["model"] or not e["category"]:
             continue
-        if max(len(e["model"]), len(e["category"]), len(e["type"]), len(e["pair"])) > 80:
+        if max(len(e["model"]), len(e["category"]), len(e["type"])) > 80 or any(len(o) > 80 for o in outs):
             return None, f"Text too long in row {e['model']}"
+        if len(outs) > 6:
+            return None, f"{e['model']} has too many outdoor models (maximum 6)"
         k = e["model"].lower()
         if k in seen:
             return None, f"{e['model']} is listed twice"
         seen.add(k)
-        p = e["pair"].lower()
-        if p:
-            if p == k:
-                return None, f"{e['model']} cannot be paired with itself"
-            if p in claimed:
-                return None, (f"{e['pair']} is already the outdoor unit of "
-                              f"{claimed[p]} - one outdoor model can belong to one row only")
-            claimed[p] = e["model"]
+        if any(o.lower() == k for o in outs):
+            return None, f"{e['model']} cannot be paired with itself"
         out.append(e)
     return out, ""
 
@@ -265,7 +275,7 @@ def uncategorised(records, entries, now=None) -> list[dict]:
 
     stock, booked = excel_exports._count_stock(records, now or datetime.datetime.now())
     known = {e["model"].lower() for e in entries if e["category"]}
-    claimed = {e["pair"].lower() for e in entries if e["pair"] and e["category"]}
+    claimed = {o.lower() for e in entries if e["category"] for o in split_pair(e["pair"])}
     out = {}
     for (brand, model) in set(stock) | set(booked):
         if model.lower() in known or model.lower() in claimed or not model:

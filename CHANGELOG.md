@@ -4,6 +4,11 @@ Newest first. **Every change adds an entry here and bumps `VERSION`** (one line,
 Version rule: `MAJOR.MINOR.PATCH` - PATCH = small fix / polish, MINOR = new feature or Excel schema change, MAJOR = big redesign.
 The version shows under the app name in the title bar and in the exe file name (`VRE AC Stock v<version>.exe`).
 
+## 1.4.33 - 2026-12-03
+- New: shared outdoor pool. A Model Catalog row can list several interchangeable outdoor models in the Pair column (type them with "/" between, or pick more from the list; the first one is used first), and the same outdoor model can be listed by several indoor rows. Indoor rows stay separate; the outdoor stock is one pool used in catalog order. Example: FCFC71AV1F (17) and FCFC71AV1 (6) with outdoors RZFC71AGV19 (12) and RZFC71AGV1 (10) give 17 sets (12 + 5) and 5 sets + 1 Extra Indoor. Selling a unit re-splits automatically. Old single pairs keep working.
+- Changed: the pair hover on Available / Stock Out shows the split ("Pair: RZFC71AGV19 x12 + RZFC71AGV1 x5 - 17 sets - +1 Extra Indoor"); the Group export writes the model cell as indoor/outdoor1/outdoor2 and the Note column the breakdown and leftovers.
+- Changed: exporting ticked brands now uses the Group format (groups, pairs, Brand column) for those brands only; the Group Export button also respects ticked brands.
+
 ## 1.4.32 - 2026-12-03
 - Fixed: the Available export (manual format), the Model Catalog preview and the pair hover always write the pair as indoor/outdoor. A catalog row typed the other way round (outdoor model such as RZFC71AGV1 in the Model column, indoor FCFC71AV1 in the Pair column) no longer shows as "RZFC71AGV1/FCFC71AV1"; it now reads "FCFC71AV1/RZFC71AGV1". The "without indoor / without outdoor" note follows the same fix.
 

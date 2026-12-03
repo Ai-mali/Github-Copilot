@@ -385,7 +385,7 @@ def export_available_workbook(brand: list[str] = Query(default=[]), layout: str 
     layout — same builder as the automatic backups/ready_exports copies.
     ?brand=A&brand=B limits it to those brands (one sheet per brand).
     ?layout=manual -> the hand-made grouped layout (I, II, III ...) driven by
-    model_catalog.xlsx, plus the Broken sheet. Ignored when brands are given."""
+    model_catalog.xlsx, plus the Broken sheet; with brands it covers only those."""
     import re
     import excel_exports
 
@@ -393,7 +393,20 @@ def export_available_workbook(brand: list[str] = Query(default=[]), layout: str 
     now = datetime.datetime.now()
     stamp = now.strftime("%d-%m-%y")
     chosen = [b for b in (x.strip() for x in brand) if b]
-    if chosen:
+    if chosen and layout.strip().lower() == "manual":
+        import model_catalog
+        model_catalog.ensure_catalog()
+        data = excel_exports.build_available_manual_workbook(
+            store.records, now, returns=store.returns,
+            catalog=model_catalog.load_catalog(), brands=chosen)
+        if not data:
+            return JSONResponse({"ok": False, "error": "No units in the selected brand(s)"},
+                                status_code=404)
+        label = chosen[0] if len(chosen) == 1 else f"{len(chosen)} brands"
+        label = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", label).strip() or "brands"
+        fname = f"VRE-{label}-Stock-{stamp}.xlsx"
+        kind = "Brands (Group format): " + ", ".join(chosen)
+    elif chosen:
         data = excel_exports.build_available_workbook(store.records, now, brands=chosen)
         if not data:
             return JSONResponse({"ok": False, "error": "No units in the selected brand(s)"},

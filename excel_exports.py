@@ -222,7 +222,13 @@ def _manual_groups(stock, booked, catalog):
     empty ones left out, 'Other' (models without a pair in the three set
     categories, and models not in the catalog) last.
     Inside a category the Inverter rows come first, then other types, then
-    Non inverter (catalog order inside each)."""
+    Non inverter (catalog order inside each).
+
+    A row can list several interchangeable outdoor models, and the same outdoor
+    models can be listed by several indoor rows: their stock is ONE pool that
+    the indoor rows use in catalog order (first listed outdoor first)."""
+    from model_catalog import split_pair
+
     keys = set(stock) | set(booked)
     order = {}
     for e in catalog:
@@ -231,55 +237,86 @@ def _manual_groups(stock, booked, catalog):
     def counts(key):
         return stock.get(key, 0), booked.get(key, 0)
 
-    # a partner (outdoor) model can belong to ONE indoor row only
-    claimed = {}
+    # indoor first: a row typed the other way round (outdoor in the Model column) is turned
+    # round; rows with the same indoor are merged (outdoors added in order)
+    ents, by_in = [], {}
     for e in catalog:
-        p = e["pair"].lower()
-        if p and p != e["model"].lower() and p not in claimed:
-            claimed[p] = e["model"].lower()
+        model, outs = e["model"], split_pair(e["pair"])
+        if len(outs) == 1 and _looks_outdoor(model) and not _looks_outdoor(outs[0]):
+            model, outs = outs[0], [model]
+        outs = [o for o in outs if o.lower() != model.lower()]
+        t = by_in.get(model.lower())
+        if t:
+            have = {o.lower() for o in t["outs"]}
+            t["outs"] += [o for o in outs if o.lower() not in have]
+            continue
+        t = {"model": model, "category": e["category"], "type": e["type"], "hp": e["hp"], "outs": outs}
+        by_in[model.lower()] = t
+        ents.append(t)
+    outdoor_of = {}                      # outdoor (lower) -> how many indoor rows list it
+    for t in ents:
+        for o in t["outs"]:
+            outdoor_of[o.lower()] = outdoor_of.get(o.lower(), 0) + 1
 
-    rows, consumed = [], set()
+    kmap = {(b, m.lower()): (b, m) for b, m in keys}
     brands = {b for b, _ in keys}
-    for e in catalog:
-        if claimed.get(e["model"].lower(), e["model"].lower()) != e["model"].lower():
-            continue          # listed as another row's outdoor partner: shown in that set
-        p = e["pair"].lower()
-        paired = bool(p) and claimed.get(p) == e["model"].lower()
+    pool, last_row = {}, {}              # (brand, outdoor lower) -> [stock, booked] left / last row that lists it
+    rows, consumed = [], set()
+    for t in ents:
+        if not t["outs"] and outdoor_of.get(t["model"].lower()):
+            continue                     # listed as another row's outdoor: shown in that set
         for b in sorted(brands):
-            ikeys = [k for k in keys if k[0] == b and k[1].lower() == e["model"].lower()]
-            okeys = ([k for k in keys if k[0] == b and k[1].lower() == p]
-                     if paired else [])
-            if not ikeys and not okeys:
+            ik = kmap.get((b, t["model"].lower()))
+            oks = [kmap.get((b, o.lower())) for o in t["outs"]]
+            if not ik and not any(oks):
                 continue
-            ik = ikeys[0] if ikeys else (b, e["model"])
-            if not paired:
+            if not t["outs"]:
                 consumed.add(ik)
                 s, bk = counts(ik)
-                cat = e["category"] or "Other"
+                cat = t["category"] or "Other"
                 note = ""
                 if cat.lower() in _PAIR_REQUIRED:
                     note = f"No pair set for {cat} in model_catalog.xlsx"
                     cat = "Other"
-                rows.append({"cat": cat, "ord": len(rows), "type": e["type"],
-                             "model": ik[1], "hp": e["hp"], "brand": b,
+                rows.append({"cat": cat, "ord": len(rows), "type": t["type"],
+                             "model": ik[1], "hp": t["hp"], "brand": b,
                              "stock": s, "booked": bk, "note": note})
                 continue
-            ok = okeys[0] if okeys else (b, e["pair"])
-            consumed.update((ik, ok))
-            # the label always reads indoor/outdoor, even when the catalog row
-            # was typed the other way round (outdoor in the Model column)
-            if _looks_outdoor(ik[1]) and not _looks_outdoor(ok[1]):
-                ik, ok = ok, ik
-            (si, bi), (so, bo) = counts(ik), counts(ok)
-            s, bk = min(si, so), min(bi, bo)
-            extras = []
+            si, bi = counts(ik) if ik else (0, 0)
+            iname = ik[1] if ik else t["model"]
+            need_s, need_b, parts = si, bi, []
+            onames = []
+            for o, ok in zip(t["outs"], oks):
+                oname = ok[1] if ok else o
+                onames.append(oname)
+                if ok:
+                    consumed.add(ok)
+                rem = pool.setdefault((b, o.lower()), list(counts(ok)) if ok else [0, 0])
+                take_s, take_b = min(need_s, rem[0]), min(need_b, rem[1])
+                rem[0] -= take_s
+                rem[1] -= take_b
+                need_s -= take_s
+                need_b -= take_b
+                parts.append((oname, take_s))
+            if ik:
+                consumed.add(ik)
+            s = sum(n for _, n in parts)
+            bk = (bi - need_b)
+            notes = []
+            if (len(t["outs"]) > 1 or any(outdoor_of[o.lower()] > 1 for o in t["outs"])) and s:
+                notes.append(" + ".join(f"{n} x{c}" for n, c in parts if c))
             if si + bi > s + bk:
-                extras.append(f"{si + bi - s - bk} x {ik[1]} without outdoor")
-            if so + bo > s + bk:
-                extras.append(f"{so + bo - s - bk} x {ok[1]} without indoor")
-            rows.append({"cat": e["category"] or "Other", "ord": len(rows), "type": e["type"],
-                         "model": f"{ik[1]}/{ok[1]}", "hp": e["hp"], "brand": b,
-                         "stock": s, "booked": bk, "note": "; ".join(extras)})
+                notes.append(f"{si + bi - s - bk} x {iname} without outdoor")
+            row = {"cat": t["category"] or "Other", "ord": len(rows), "type": t["type"],
+                   "model": "/".join([iname] + onames), "hp": t["hp"], "brand": b,
+                   "stock": s, "booked": bk, "note": "; ".join(notes)}
+            rows.append(row)
+            for o in t["outs"]:
+                last_row[(b, o.lower())] = (row, onames[t["outs"].index(o)])
+    for (b, o), (row, oname) in last_row.items():     # outdoor units nobody used
+        left = sum(pool.get((b, o), [0, 0]))
+        if left > 0:
+            row["note"] = "; ".join(x for x in (row["note"], f"{left} x {oname} without indoor") if x)
 
     def place(r):
         # Inverter first, then the other types, Non inverter last; catalog order inside each
@@ -391,7 +428,7 @@ def _fill_manual_sheet(ws, groups):
     ws.print_options.horizontalCentered = True
 
 
-def build_available_manual_workbook(records, now=None, returns=None, catalog=None) -> bytes:
+def build_available_manual_workbook(records, now=None, returns=None, catalog=None, brands=None) -> bytes:
     """Available Stock in the manual (hand-made) layout: groups I, II, III...
     with indoor/outdoor sets on one row, driven by model_catalog.xlsx
     (`catalog` = model_catalog.load_catalog()). Adds the 'Broken' sheet
@@ -402,6 +439,11 @@ def build_available_manual_workbook(records, now=None, returns=None, catalog=Non
     if catalog is None:
         catalog = model_catalog.seed_entries()
     stock, booked = _count_stock(records, now)
+    if brands:                       # only the ticked brands (several brands -> one sheet, Brand column)
+        want = {str(b).strip().upper() for b in brands}
+        stock = {k: v for k, v in stock.items() if k[0].upper() in want}
+        booked = {k: v for k, v in booked.items() if k[0].upper() in want}
+        records = [r for r in records if str(r.get("Brand") or "").strip().upper() in want]
     wb = Workbook()
     ws = wb.active
     ws.title = "Available"

@@ -13886,20 +13886,55 @@ function renderSerialMiddle(text, query) {
 /* Daikin outdoor models start with R, indoor with F: always read indoor/outdoor,
    even when a catalog row was typed the other way round. */
 function looksOutdoor(name) { return /^R/i.test(String(name || '').trim()); }
+function pairSplit(v) {
+  const seen = new Set(), out = [];
+  String(v || '').split(/[\/,;]/).forEach(x => { x = x.trim(); if (x && !seen.has(x.toLowerCase())) { seen.add(x.toLowerCase()); out.push(x); } });
+  return out;
+}
 function setCatPairs(entries) {
   const map = {};
   const outdoors = {};
+  const rows = [], byIn = {};            // indoor rows in catalog order (same indoor merged)
   (entries || []).forEach(e => {
-    let m = String(e.model || '').trim(), o = String(e.pair || '').trim();
-    if (!m || !o) return;
-    if (looksOutdoor(m) && !looksOutdoor(o)) [m, o] = [o, m];
-    map[m.toLowerCase()] = { model: m, partners: [o], role: 'indoor' };
-    (outdoors[o.toLowerCase()] = outdoors[o.toLowerCase()] || { model: o, partners: [], role: 'outdoor' }).partners.push(m);
+    let m = String(e.model || '').trim(), os = pairSplit(e.pair);
+    if (!m || !os.length) return;
+    if (os.length === 1 && looksOutdoor(m) && !looksOutdoor(os[0])) { const t = m; m = os[0]; os = [t]; }
+    const k = m.toLowerCase();
+    if (byIn[k]) { os.forEach(o => { if (!byIn[k].outs.some(x => x.toLowerCase() === o.toLowerCase())) byIn[k].outs.push(o); }); return; }
+    byIn[k] = { model: m, outs: os.slice() };
+    rows.push(byIn[k]);
+  });
+  rows.forEach(r => {
+    map[r.model.toLowerCase()] = { model: r.model, partners: r.outs.slice(), role: 'indoor' };
+    r.outs.forEach(o => {
+      (outdoors[o.toLowerCase()] = outdoors[o.toLowerCase()] || { model: o, partners: [], role: 'outdoor' }).partners.push(r.model);
+    });
   });
   Object.keys(outdoors).forEach(k => { if (!map[k]) map[k] = outdoors[k]; });
-  const changed = JSON.stringify(Object.keys(map).sort()) !== JSON.stringify(Object.keys(DB.catPairs || {}).sort());
+  const sig = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k].partners]));
+  const changed = sig(map) !== sig(DB.catPairs || {});
   DB.catPairs = map;
+  DB.catPairRows = rows;
+  DB._pairAlloc = null;
   return changed;
+}
+/* Shared outdoor pool: indoor rows are counted one by one in catalog order, each
+   taking its outdoors in the listed order from what is left of them. */
+function pairAlloc() {
+  if (DB._pairAlloc) return DB._pairAlloc;
+  const pool = {}, res = {};
+  (DB.catPairRows || []).forEach(r => r.outs.forEach(o => { const k = o.toLowerCase(); if (!(k in pool)) pool[k] = catStockOf(o); }));
+  (DB.catPairRows || []).forEach(r => {
+    let need = catStockOf(r.model), sets = 0;
+    const parts = r.outs.map(o => {
+      const k = o.toLowerCase(), n = Math.min(need, pool[k]);
+      pool[k] -= n; need -= n; sets += n;
+      return { name: o, n };
+    });
+    res[r.model.toLowerCase()] = { parts, sets, extraIn: need };
+  });
+  DB._pairAlloc = { res, left: pool };
+  return DB._pairAlloc;
 }
 function catPairOf(model) { return (DB.catPairs || {})[String(model || '').toLowerCase()] || null; }
 function catStockOf(model) {
@@ -13910,7 +13945,7 @@ function catStockOf(model) {
   }
   return n;
 }
-function pairPartnerText(model) { const p = catPairOf(model); return p ? p.partners.join(', ') : ''; }
+function pairPartnerText(model) { const p = catPairOf(model); return p ? p.partners.join(' / ') : ''; }
 function pairLinkIcon(model) {
   return catPairOf(model)
     ? '<span class="pair-link" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"></path><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"></path></svg></span>'
@@ -13919,13 +13954,24 @@ function pairLinkIcon(model) {
 function pairTipHtml(model) {
   const p = catPairOf(model);
   if (!p) return '';
-  const outdoor = p.role === 'outdoor' ? p.model : p.partners[0];
-  const indoors = p.role === 'outdoor' ? p.partners : (catPairOf(outdoor) ? catPairOf(outdoor).partners : [p.model]);
-  const outN = catStockOf(outdoor);
-  const inN = indoors.reduce((a, m) => a + catStockOf(m), 0);
-  const sets = Math.min(inN, outN);
-  const extra = inN > sets ? `${inN - sets} Extra Indoor` : (outN > sets ? `${outN - sets} Extra Outdoor` : '');
-  return `<span class="pair-tip"><span class="pt-sep">Pair:</span> <span>${escapeHtml(p.partners.join(', '))}</span>` +
+  const A = pairAlloc();
+  let names, sets, extra = '';
+  if (p.role === 'indoor') {
+    const a = A.res[p.model.toLowerCase()] || { parts: [], sets: 0, extraIn: 0 };
+    sets = a.sets;
+    const used = a.parts.filter(x => x.n > 0);
+    names = (p.partners.length > 1 && used.length) ? used.map(x => `${x.name} x${x.n}`).join(' + ') : p.partners.join(' / ');
+    const outLeft = p.partners.reduce((t, o) => t + (A.left[o.toLowerCase()] || 0), 0);
+    extra = a.extraIn ? `${a.extraIn} Extra Indoor` : (outLeft ? `${outLeft} Extra Outdoor` : '');
+  } else {
+    sets = 0;
+    p.partners.forEach(m => { const a = A.res[m.toLowerCase()]; const x = a && a.parts.find(q => q.name.toLowerCase() === p.model.toLowerCase()); if (x) sets += x.n; });
+    names = p.partners.join(' / ');
+    const left = A.left[p.model.toLowerCase()] || 0;
+    const inNeed = p.partners.reduce((t, m) => t + ((A.res[m.toLowerCase()] || {}).extraIn || 0), 0);
+    extra = left ? `${left} Extra Outdoor` : (inNeed ? `${inNeed} Extra Indoor` : '');
+  }
+  return `<span class="pair-tip"><span class="pt-sep">Pair:</span> <span>${escapeHtml(names)}</span>` +
     ` <span class="pt-sep">&middot;</span> <span class="pt-sets">${sets} ${sets === 1 ? 'set' : 'sets'}</span>` +
     (extra ? ` <span class="pt-sep">&middot;</span> <span class="pt-extra">+${extra}</span>` : '') + `</span>`;
 }
@@ -14524,6 +14570,7 @@ function observeBrandPeekRows(root = document) {
 window.addEventListener('resize', () => queueBrandPeekFit());
 
 function renderAvailable(searchTerm) {
+  DB._pairAlloc = null;
   const searchInput = document.getElementById('avail-search');
   const rawSearch = (typeof searchTerm === 'string') 
     ? searchTerm 
@@ -15032,7 +15079,7 @@ function exportAvailBrands(names, clearAfter) {
   const p = n => String(n).padStart(2, '0');
   const stamp = `${p(d.getDate())}-${p(d.getMonth() + 1)}-${String(d.getFullYear()).slice(-2)}`;
   const label = (withUnits.length === 1 ? withUnits[0] : `${withUnits.length} brands`).replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim() || 'brands';
-  const url = '/api/export/available?' + withUnits.map(n => 'brand=' + encodeURIComponent(n)).join('&');
+  const url = '/api/export/available?layout=manual&' + withUnits.map(n => 'brand=' + encodeURIComponent(n)).join('&');
   downloadServerFile(url, `VRE-${label}-Stock-${stamp}.xlsx`);
   if (clearAfter) clearAvailBrandTicks();
 }
@@ -15676,6 +15723,7 @@ function clearSOSearch() {
 }
 
 function renderStockOut(searchTerm) {
+  DB._pairAlloc = null;
   const searchInput = document.getElementById('stockout-search');
   const rawSearch = (typeof searchTerm === 'string') 
     ? searchTerm 
@@ -17665,7 +17713,7 @@ function _catLoad(d) {
 
 function _catClaimed(except) {
   const s = new Set();
-  CAT.rows.forEach(r => { if (r !== except && r.pair) s.add(r.pair.toLowerCase()); });
+  CAT.rows.forEach(r => { if (r !== except && r.pair) pairSplit(r.pair).forEach(o => s.add(o.toLowerCase())); });
   return s;
 }
 function _catNeeds(r) { return !r.category && !_catClaimed(r).has(r.model.toLowerCase()); }
@@ -17759,13 +17807,14 @@ function catChange(id, field, value, el) {
     if (value && !CAT.types.includes(value)) { CAT.types.push(value); }
     _catUnhide('type', value);
   } else if (field === 'pair') {
-    value = _catCanon(CAT.rows.map(x => x.model), value);
-    _catUnhide('pair', value);
-    if (value && value.toLowerCase() === r.model.toLowerCase()) { showToast('A model cannot be its own outdoor unit.', '&#9888;'); if (el) el.value = r.pair; return; }
-    if (value && _catClaimed(r).has(value.toLowerCase())) {
-      showToast(`${value} is already the outdoor unit of another model.`, '&#9888;');
-      if (el) el.value = r.pair; return;
-    }
+    /* several outdoor models can be typed with "/" or "," between them (first = used first);
+       an outdoor model can also be shared with other indoor rows */
+    const all = CAT.rows.map(x => x.model);
+    const parts = pairSplit(value).map(x => _catCanon(all, x));
+    if (parts.some(x => x.toLowerCase() === r.model.toLowerCase())) { showToast('A model cannot be its own outdoor unit.', '&#9888;'); if (el) el.value = r.pair; return; }
+    if (parts.length > 6) { showToast('A model can have at most 6 outdoor models.', '&#9888;'); if (el) el.value = r.pair; return; }
+    parts.forEach(x => _catUnhide('pair', x));
+    value = parts.join('/');
   }
   if (r[field] === value) { if (el) { el.value = value; _catSyncFld(el); } return; }
   r[field] = value;
@@ -17861,12 +17910,13 @@ function _catUnits(model, pair) {
   const g = m => (m && CAT.info[m.toLowerCase()]) || { brand: '', stock: 0, booked: 0 };
   const a = g(model);
   if (!pair) return { brand: a.brand, stock: a.stock, booked: a.booked };
-  const b = g(pair);
-  return { brand: a.brand || b.brand, stock: Math.min(a.stock, b.stock), booked: Math.min(a.booked, b.booked) };
+  const bs = pairSplit(pair).map(g);
+  const sum = k => bs.reduce((t, x) => t + x[k], 0);
+  return { brand: a.brand || (bs.find(x => x.brand) || {}).brand || '', stock: Math.min(a.stock, sum('stock')), booked: Math.min(a.booked, sum('booked')) };
 }
 function _catGroupNo(cat) {
   const active = c => CAT.rows.some(r => r.category === c &&
-    (CAT.stocked.has(r.model.toLowerCase()) || (r.pair && CAT.stocked.has(r.pair.toLowerCase()))));
+    (CAT.stocked.has(r.model.toLowerCase()) || pairSplit(r.pair).some(o => CAT.stocked.has(o.toLowerCase()))));
   let n = 0;
   for (const c of CAT.cats) {
     if (c === cat || active(c)) n++;
@@ -17881,7 +17931,8 @@ function catPreview(id, field, override) {
   const v = f => (override !== undefined && f === field) ? override : r[f];
   const e = escapeHtml, hl = (...fs) => fs.includes(field) ? ' class="hl"' : '';
   const model = v('model') || '…', pair = v('pair');
-  const set = pair ? ((looksOutdoor(model) && !looksOutdoor(pair)) ? `${e(pair)}/${e(model)}` : `${e(model)}/${e(pair)}`) : e(model);
+  const pp = pairSplit(pair);
+  const set = pp.length ? ((pp.length === 1 && looksOutdoor(model) && !looksOutdoor(pp[0])) ? `${e(pp[0])}/${e(model)}` : [model, ...pp].map(e).join('/')) : e(model);
   const cat = v('category') || 'Other';
   const u = _catUnits(v('model'), pair);
   const titles = {
@@ -17914,7 +17965,7 @@ function catRender() {
       <td>${cell(r, 'category', 'Choose or type')}</td>
       <td>${cell(r, 'type', 'Choose...')}</td>
       <td><input class="cat-hp" type="text" data-f="hp" inputmode="decimal" value="${e(r.hp)}" onchange="catChange(${r.id},'hp',this.value,this)" oninput="catPreview(${r.id},'hp',this.value)"></td>
-      <td>${cell(r, 'pair', 'Choose model...')}</td>
+      <td>${cell(r, 'pair', 'Choose model... (add more with /)')}</td>
       <td class="cat-st-cell"></td></tr>`;
   }).join('');
   catRefresh();
@@ -17966,11 +18017,11 @@ function catSugHide() {
   CATSUG.el = null; CATSUG.idx = -1;
 }
 function _catSugUse(f, v) { return f === 'pair' ? 0 : CAT.rows.filter(r => (f === 'category' ? r.category : r.type) === v).length; }
-/* outdoor models that can still be paired with this row: not itself, not already someone's outdoor unit, not an indoor with its own pair */
+/* outdoor models that can still be added to this row: not itself, not already in it, not an indoor with its own pair (an outdoor can be shared by several indoor rows) */
 function _catPairOptions(id) {
   const r = CAT.rows.find(x => x.id === id); if (!r) return [];
-  const claimed = _catClaimed(r);
-  return CAT.rows.filter(o => o !== r && !o.pair && !claimed.has(o.model.toLowerCase()))
+  const have = new Set(pairSplit(r.pair).map(x => x.toLowerCase()));
+  return CAT.rows.filter(o => o !== r && !o.pair && !have.has(o.model.toLowerCase()))
     .sort((a, b) => (_catNeeds(b) - _catNeeds(a)) || a.model.localeCompare(b.model)).map(o => o.model);
 }
 
@@ -17988,7 +18039,7 @@ function catSugRender() {
     });
     document.body.appendChild(box);
   }
-  const q = CATSUG.typed ? el.value.trim().toLowerCase() : '';      // opening the list shows everything; typing filters
+  const q = CATSUG.typed ? (CATSUG.f === 'pair' ? el.value.split(/[\/,;]/).pop() : el.value).trim().toLowerCase() : '';      // opening the list shows everything; typing filters
   const all = CATSUG.f === 'category' ? CAT.cats : CATSUG.f === 'type' ? CAT.types : _catPairOptions(CATSUG.id);
   CATSUG.items = all.filter(x => x && !_catIsHidden(CATSUG.f, x) && (!q || x.toLowerCase().includes(q)));
   if (CATSUG.idx >= CATSUG.items.length) CATSUG.idx = -1;
@@ -18017,6 +18068,7 @@ function catSugShow(el) {
 
 function catSugPick(v) {
   const el = CATSUG.el; if (!el) return;
+  if (CATSUG.f === 'pair') { const cur = pairSplit(el.value); if (!cur.some(x => x.toLowerCase() === v.toLowerCase())) cur.push(v); v = cur.join('/'); }   // add to the outdoor list
   el.value = v;
   catChange(CATSUG.id, CATSUG.f, v, el);
   catPreview(CATSUG.id, CATSUG.f);
@@ -18082,6 +18134,7 @@ function exportAvailManual() {
   const d = new Date();
   const p = n => String(n).padStart(2, '0');
   const fname = `VRE-Air Conditioner Stock-${p(d.getDate())}-${p(d.getMonth() + 1)}-${String(d.getFullYear()).slice(-2)}.xlsx`;
+  if (DB.availTicked.size) { exportAvailBrands([...DB.availTicked], true); return; }
   downloadServerFile('/api/export/available?layout=manual', fname);
 }
 

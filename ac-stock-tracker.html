@@ -6449,6 +6449,9 @@ body.theme-light #reschedule-modal .modal-dialog {
 }
 #reschedule-modal .modal-footer .btn { border-radius: 12px; }
 #reschedule-modal .datepicker-popover { z-index: 110; }
+#fixdi-modal .modal-dialog { overflow: visible; }
+#fixdi-modal .modal-footer { border-bottom-left-radius: inherit; border-bottom-right-radius: inherit; }
+#fixdi-modal .datepicker-popover { z-index: 110; }
 .rs-icon { position: relative; }
 .rs-icon-dot {
   position: absolute; top: -3px; right: -3px; width: 9px; height: 9px;
@@ -8910,6 +8913,18 @@ body:not(.theme-light) .licm-banner-chip { background: rgba(255,255,255,.08); }
     min-width: 110px;
   }
 }
+
+/* Stock In Date In: amber until picked, flashes when a commit is blocked */
+.custom-datepicker.dp-required:not(.picked) .datepicker-trigger { border-color: #f59e0b; color: #f59e0b; }
+.custom-datepicker.dp-flash .datepicker-trigger { animation: dpFlash .4s ease 3; }
+@keyframes dpFlash { 50% { box-shadow: 0 0 0 4px rgba(245, 158, 11, .45); } }
+/* Dispatch: Date Out earlier than a staged unit's Date In */
+.cart-date-warn { display: none; margin-top: 5px; font-size: 11px; font-weight: 600; color: #ef4444; line-height: 1.35; }
+.cart-date-warn.show { display: block; }
+#dispatch-date-out-picker.dp-bad .datepicker-trigger { border-color: #ef4444; }
+.tl-date-warn { color: #f59e0b; font-weight: 700; margin-left: 3px; cursor: help; }
+.tl-fix-btn { border: 1px solid #f59e0b; background: rgba(245, 158, 11, .14); border-radius: 999px; padding: 1px 8px; font-size: 10.5px; cursor: pointer; line-height: 1.5; }
+.tl-fix-btn:hover { background: rgba(245, 158, 11, .3); }
 </style>
 </head>
 <body class="free-scroll-mode">
@@ -9233,8 +9248,8 @@ body:not(.theme-light) .licm-banner-chip { background: rgba(255,255,255,.08); }
             <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
               <div style="display:flex; align-items:center; gap:6px;">
                 <span style="font-size:10.5px; font-weight:700; color:var(--text-sub); text-transform:uppercase; letter-spacing:0.5px;">DATE IN:</span>
-                <div class="custom-datepicker" id="scan-date-in-picker">
-                  <input type="hidden" id="scan-date-in" value="2026-09-18">
+                <div class="custom-datepicker dp-required" id="scan-date-in-picker">
+                  <input type="hidden" id="scan-date-in" value="">
                   <button type="button" class="datepicker-trigger" onclick="toggleDatePicker('scan-date-in-picker', event)" style="padding:4px 9px; font-size:11.5px;">
                     <span class="dp-icon-cal">
                       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -9244,7 +9259,7 @@ body:not(.theme-light) .licm-banner-chip { background: rgba(255,255,255,.08); }
                         <line x1="3" y1="10" x2="21" y2="10"></line>
                       </svg>
                     </span>
-                    <span class="dp-date-text" id="scan-date-in-display">18/09/2026</span>
+                    <span class="dp-date-text" id="scan-date-in-display">Select date</span>
                     <span class="dp-badge-relative" id="scan-date-in-relative"></span>
                     <span class="dp-icon-chevron">&#9662;</span>
                   </button>
@@ -9550,6 +9565,7 @@ body:not(.theme-light) .licm-banner-chip { background: rgba(255,255,255,.08); }
                     </button>
                     <div class="datepicker-popover" id="dispatch-date-out-popover"></div>
                   </div>
+                  <div class="cart-date-warn" id="cart-date-warn" role="alert"></div>
                   <div id="cart-time-row" style="display:none; margin-top:8px;">
                     <label class="form-label" style="margin-bottom:3px; font-size:11px; font-weight:600;">Delivery Time (24h)</label>
                     <div class="rs-time-wrap" id="cart-time-wrap">
@@ -10971,6 +10987,35 @@ body:not(.theme-light) .licm-banner-chip { background: rgba(255,255,255,.08); }
 </div>
 
 <!-- Reschedule Booking modal -->
+<div class="modal-overlay" id="fixdi-modal">
+  <div class="modal-dialog" id="fixdi-dialog" role="dialog" aria-modal="true" aria-labelledby="fixdi-title" style="max-width:420px;">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="fixdi-title" style="font-size:18px;">Fix Date In</h3>
+        <div class="modal-subtitle" id="fixdi-sub">The Date In can't be later than the Date Out</div>
+      </div>
+      <button class="btn-circle" onclick="closeFixDateIn()" title="Close" aria-label="Close dialog">&#10005;</button>
+    </div>
+    <div class="modal-body" style="padding-top:12px; padding-bottom:14px;">
+      <div id="fixdi-summary" style="font-size:12px; color:var(--text-sub); line-height:1.6; margin-bottom:10px;"></div>
+      <label class="form-label" style="font-size:11px; font-weight:600;">Correct Date In (when the stock really arrived)</label>
+      <div class="custom-datepicker dp-required" id="fixdi-picker" style="width:100%;">
+        <button type="button" class="datepicker-trigger" onclick="toggleDatePicker('fixdi-picker', event)" style="width:100%; justify-content:space-between; padding:6px 10px; font-size:11.5px;">
+          <span class="dp-icon-cal"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg></span>
+          <span class="dp-date-text" id="fixdi-picker-display">Select date</span>
+          <span class="dp-icon-chevron">&#9662;</span>
+        </button>
+        <div class="datepicker-popover" id="fixdi-picker-popover"></div>
+      </div>
+      <p id="fixdi-line" style="margin:8px 0 0; font-size:11.5px; color:var(--text-sub);">Later days than the Date Out are disabled.</p>
+    </div>
+    <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:8px;">
+      <button class="btn btn-ghost" onclick="closeFixDateIn()">Cancel</button>
+      <button class="btn btn-primary" id="fixdi-save-btn" onclick="doFixDateIn()" disabled>Save Date In</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="reschedule-modal">
   <div class="modal-dialog" id="rs-dialog" role="dialog" aria-modal="true" aria-labelledby="rs-title" aria-describedby="rs-desc">
     <div class="modal-header" style="align-items:flex-start;">
@@ -11801,6 +11846,15 @@ function switchTab(tab) {
   });
 
   renderScreenIfDirty(tab);
+  if (tab === 'stock-out') {
+    // A Date Out left over from days ago must not tag today's dispatch.
+    const dst = DatePickerState['dispatch-date-out-picker'];
+    const todayIso = formatDateISO(new Date());
+    if (dst && !dst.touched && formatDateISO(dst.selectedDate) !== todayIso) {
+      initDatePicker('dispatch-date-out-picker', todayIso);
+      syncCartDateGuard();
+    }
+  }
   if ((tab === 'available' || tab === 'stock-out') && typeof refreshCatalogNote === 'function') refreshCatalogNote();
   if (tab === 'stock-out' && typeof window.__applyStockoutRightResizer === 'function') {
     requestAnimationFrame(() => window.__applyStockoutRightResizer());
@@ -12437,6 +12491,7 @@ async function commitSingleReadySerialFromModal() {
     return;
   }
 
+  if (!requireScanDateIn()) return;
   const btnCommit = document.getElementById('btn-ready-modal-commit');
   if (btnCommit) {
     btnCommit.disabled = true;
@@ -13410,10 +13465,22 @@ function addScanRowManual() {
 /* ---- real commit: scan row -> backend stock_in (dup check + brand modal) ---- */
 function scanBatchFields() {
   const d = document.getElementById('scan-date-in');
-  return {
-    date_in: (d && d.value) || formatDateISO(new Date())
-  };
+  return { date_in: (d && d.value) || '' };
 }
+
+/* Stock In must not guess the Date In — block the commit and open the picker. */
+function requireScanDateIn() {
+  const d = document.getElementById('scan-date-in');
+  if (d && d.value) return true;
+  showToast('Pick the Date In first (top right of Scan Results).', '&#9888;');
+  const pk = document.getElementById('scan-date-in-picker');
+  if (pk) {
+    pk.classList.add('dp-flash', 'open');
+    setTimeout(() => pk.classList.remove('dp-flash'), 1600);
+  }
+  return false;
+}
+function resetScanDateIn() { initDatePicker('scan-date-in-picker', null); }
 
 function reportCommit(row, res, brand = '') {
   if (res.added.length) {
@@ -13460,6 +13527,7 @@ async function commitScanRow(idx, assignedBrand = null) {
     showToast('Row has no model \u2014 edit it first.');
     return;
   }
+  if (!requireScanDateIn()) return;
   try {
     const payload = {
       ...scanBatchFields(),
@@ -13531,6 +13599,7 @@ async function commitSelectedOrAllScans() {
     showToast('No scanned rows to commit.');
     return;
   }
+  if (!requireScanDateIn()) return;
 
   // Only non-duplicate, non-error rows can be committed — in ROW ORDER,
   // so a duplicate later in the sheet is the one held back, not the first.
@@ -13623,6 +13692,7 @@ async function commitSelectedOrAllScans() {
     showToast('Commit failed: ' + e.message, '&#9888;');
   } finally {
     selectedScanIndices.clear();
+    if (!DB.scans.length) resetScanDateIn();   // next batch: pick its Date In again
     renderScanResultsTable();
     await refreshData();
     let msg = `Committed ${done} row(s)`;
@@ -15904,6 +15974,7 @@ function resolveItemBrand(item) {
 
 function renderCartSidebar() {
   syncCheckoutGate();
+  syncCartDateGuard();
   const container = document.getElementById('cart-items-container');
   const pillCount = document.getElementById('cart-pill-count');
   const brandRow = document.getElementById('cart-brand-breakdown-row');
@@ -16047,6 +16118,45 @@ function restoreStockOutViewState(state) {
   });
 }
 
+/* A unit can't leave before it came in: the Date Out picker never goes
+   earlier than the newest Date In among the staged units. */
+function unitDateInOf(item) {
+  const b = DB.inventory[item.brand];
+  const m = b && b.models && b.models[item.model];
+  if (!m) return null;
+  const u = m.units && m.units[item.serial];
+  return parseDateAny((u && u.dateIn) || m.dateIn || '');
+}
+function cartMinDateOut() {
+  let min = null;
+  (DB.stagedCart || []).forEach(i => {
+    const d = unitDateInOf(i);
+    if (d && (!min || d > min)) min = d;
+  });
+  if (min) min.setHours(0, 0, 0, 0);
+  return min;
+}
+function syncCartDateGuard() {
+  const st = DatePickerState['dispatch-date-out-picker'];
+  const warn = document.getElementById('cart-date-warn');
+  const pk = document.getElementById('dispatch-date-out-picker');
+  if (!st) return;
+  const min = cartMinDateOut();
+  const changed = (st.minDate ? st.minDate.getTime() : 0) !== (min ? min.getTime() : 0);
+  st.minDate = min;
+  if (changed) renderDatePickerPopover('dispatch-date-out-picker');
+  const sel = st.selectedDate ? new Date(st.selectedDate.getFullYear(), st.selectedDate.getMonth(), st.selectedDate.getDate()) : null;
+  const bad = !!(min && sel && sel < min);
+  if (pk) pk.classList.toggle('dp-bad', bad);
+  if (warn) {
+    warn.classList.toggle('show', bad);
+    warn.textContent = bad
+      ? `Date Out can't be before the Date In (${formatDateDisplay(min)}) of a staged unit. Pick ${formatDateDisplay(min)} or later.`
+      : '';
+  }
+  return !bad;
+}
+
 /* Delivery time only matters for bookings (future Date Out); same-day
    checkouts stay date-only, so the time row hides unless the picked
    date is after today. */
@@ -16123,6 +16233,10 @@ async function processCartCheckout() {
     const inp = document.getElementById('cart-customer');
     if (inp) { inp.classList.add('input-required'); inp.focus(); }
     showToast('Enter a customer name first.', '&#9888;');
+    return;
+  }
+  if (!syncCartDateGuard()) {
+    showToast("Date Out can't be earlier than the Date In of a staged unit.", '&#9888;');
     return;
   }
   DB._checkoutBusy = true;
@@ -16575,6 +16689,15 @@ function renderTrackTable(list, modelColors) {
     if (days.length <= 1) return dateHTML(tlFmtDate(days[0] || ''), attr, hit);
     return `<div class="tl-date tl-date-multi" data-moves ${attr} title="Units in this group came in on different days"><span class="tl-date-line">${calSvg}<span${hit ? ' style="color:var(--green-bright); font-weight:600;"' : ''}>${escapeHtml(tlDateInLabel(items))}</span></span><span class="tl-date-hint">${chevSvg}Expand for Date In</span></div>`;
   };
+  /* Date Out earlier than Date In is impossible data — flag it amber. */
+  const outBeforeIn = items => items.some(r => {
+    const a = parseDateAny(r.dateIn), b = parseDateAny(r.dateOut);
+    return a && b && b < a;
+  });
+  const dateOutHTML = (label, attr, hit, items, fixArgs) => {
+    if (!outBeforeIn(items)) return dateHTML(label, attr, hit);
+    return `<div class="tl-date tl-center" data-moves ${attr} title="Date Out is earlier than Date In - click Fix to correct the Date In">${calSvg}<span${hit ? ' style="color:var(--green-bright); font-weight:600;"' : ''}>${escapeHtml(label)}</span><button type="button" class="tl-date-warn tl-fix-btn" onclick="event.stopPropagation(); openFixDateIn(${fixArgs})">&#9888; Fix</button></div>`;
+  };
   const warrHTML = (items, attr) =>
     `<div class="tl-center" data-moves ${attr}>${tlWarrantyCell(items)}</div>`;
 
@@ -16595,7 +16718,7 @@ function renderTrackTable(list, modelColors) {
       case 'customer': return destHTML(g.customer, '');
       case 'dateIn':
         return dateInRangeHTML(g.items, '', dIn && g.items.some(r => dateMatchesQ(r.dateIn, dIn)));
-      case 'dateOut':  return dateHTML(tlFmtDateTime(g.dateOut), '', dOut && dateMatchesQ(g.dateOut, dOut));
+      case 'dateOut':  return dateOutHTML(tlFmtDateTime(g.dateOut), '', dOut && dateMatchesQ(g.dateOut, dOut), g.items, `${DB.trackPage * size + gi}`);
       case 'warranty': return warrHTML(g.items, '');
       case 'qty':      return `<div class="tl-center"><span class="tl-qty"><strong style="--brand-c:${mc};">${g.items.length}</strong> ${g.items.length === 1 ? 'pc' : 'pcs'}</span></div>`;
       case 'status': {
@@ -16614,7 +16737,7 @@ function renderTrackTable(list, modelColors) {
     switch (key) {
       case 'customer': return destHTML(r.customer, attr);
       case 'dateIn':   return dateHTML(tlFmtDate(r.dateIn), attr, dIn && dateMatchesQ(r.dateIn, dIn));
-      case 'dateOut':  return dateHTML(tlFmtDateTime(r.dateOut), attr, dOut && dateMatchesQ(r.dateOut, dOut));
+      case 'dateOut':  return dateOutHTML(tlFmtDateTime(r.dateOut), attr, dOut && dateMatchesQ(r.dateOut, dOut), [r], `-1, '${escapeHtml(escapeJs(r.serial))}', '${escapeHtml(escapeJs(r.model))}'`);
       case 'warranty': return warrHTML([r], attr);
       case 'qty':      return `<div class="tl-u-qty" ${attr}>1 pc</div>`;
     }
@@ -16830,8 +16953,12 @@ function openRescheduleModal(gi) {
     opener: document.activeElement
   };
   const todayIso = rsIsoToday();
+  let rsMin = null;
+  g.items.forEach(it => { const d = parseDateAny(it.dateIn); if (d && (!rsMin || d > rsMin)) rsMin = d; });
+  _rescheduleCtx.minDate = rsMin;
   initDatePicker('reschedule-date-picker', orig.date || todayIso, renderReschedule, {
-    presets: RS_PRESETS         // Today / Tomorrow / +7 Days
+    presets: RS_PRESETS,        // Today / Tomorrow / +7 Days
+    minDate: rsMin              // never earlier than the units' Date In
   });
   document.getElementById('rs-model').textContent = g.model;
   document.getElementById('rs-customer').textContent = g.customer || '—';
@@ -16893,7 +17020,13 @@ function renderReschedule() {
     line.className = 'rs-line ' + info.tone;
   }
   const saveBtn = document.getElementById('rs-save-btn');
-  if (saveBtn) saveBtn.disabled = rsSaveDisabled(orig, cur, todayIso);
+  const rsMin = _rescheduleCtx.minDate;
+  const rsBad = !!(rsMin && cur.date && parseDateAny(cur.date) < rsMin);
+  if (rsBad && line) {
+    line.textContent = `Can't be before the Date In (${formatDateDisplay(rsMin)}).`;
+    line.className = 'rs-line rs-line-bad';
+  }
+  if (saveBtn) saveBtn.disabled = rsBad || rsSaveDisabled(orig, cur, todayIso);
 }
 
 function rsQuickPick(offset) {
@@ -16955,6 +17088,62 @@ function rsPickTime(v, part) {
   if (hrs) [...hrs.children].forEach(b => b.classList.toggle('sel', parseInt(b.textContent, 10) === nh));
   if (mns) [...mns.children].forEach(b => b.classList.toggle('sel', parseInt(b.textContent, 10) === nm));
   renderReschedule();
+}
+
+/* ---- Fix Date In on sold units (Date In was entered later than Date Out) ---- */
+let _fixDiCtx = null;
+function openFixDateIn(gi, serial, model) {
+  let items = [];
+  if (gi >= 0) {
+    const g = (DB._trackGroups || [])[gi];
+    if (g) items = g.items.filter(r => {
+      const a = parseDateAny(r.dateIn), b = parseDateAny(r.dateOut);
+      return a && b && b < a;
+    });
+  } else {
+    (DB._trackGroups || []).forEach(g => g.items.forEach(r => {
+      if (String(r.serial) === String(serial) && String(r.model) === String(model)) items.push(r);
+    }));
+  }
+  if (!items.length) return;
+  let maxOut = null;
+  items.forEach(r => { const b = parseDateAny(r.dateOut); if (b && (!maxOut || b < maxOut)) maxOut = b; });
+  _fixDiCtx = { items, maxOut };
+  initDatePicker('fixdi-picker', null, () => {
+    const st = DatePickerState['fixdi-picker'];
+    const btn = document.getElementById('fixdi-save-btn');
+    if (btn) btn.disabled = !(st && st.picked);
+  }, { maxDate: maxOut, placeholder: 'Select date' });
+  const first = items[0];
+  document.getElementById('fixdi-summary').innerHTML =
+    `<b class="mono">${escapeHtml(first.model)}</b> &middot; ${items.length} unit${items.length === 1 ? '' : 's'}`
+    + (items.length === 1 ? ` &middot; <span class="mono">${escapeHtml(first.serial)}</span>` : '')
+    + `<br>Current Date In: <b>${escapeHtml(fmtDMY(first.dateIn))}</b> &nbsp;&middot;&nbsp; Date Out: <b>${escapeHtml(fmtDMY(first.dateOut))}</b>`;
+  document.getElementById('fixdi-line').textContent =
+    `Days after ${formatDateDisplay(maxOut)} (the Date Out) are disabled.`;
+  const btn = document.getElementById('fixdi-save-btn'); if (btn) btn.disabled = true;
+  document.getElementById('fixdi-modal').classList.add('open');
+}
+function closeFixDateIn() {
+  const dp = document.getElementById('fixdi-picker');
+  if (dp) dp.classList.remove('open');
+  document.getElementById('fixdi-modal').classList.remove('open');
+  _fixDiCtx = null;
+}
+async function doFixDateIn() {
+  if (!_fixDiCtx) return;
+  const st = DatePickerState['fixdi-picker'];
+  if (!st || !st.picked) { showToast('Pick the correct Date In.', '&#9888;'); return; }
+  const iso = formatDateISO(st.selectedDate);
+  const items = _fixDiCtx.items.map(r => ({ serial: r.serial, model: r.model }));
+  try {
+    const res = await apiPost('/api/sales/fix-date-in', { items, date_in: iso });
+    closeFixDateIn();
+    showToast(`Date In corrected to ${formatDateDisplay(st.selectedDate)} \u2014 ${(res.serials || []).length} unit(s) updated.`);
+    await refreshData();
+  } catch (e) {
+    showToast('Fix failed: ' + e.message, '&#9888;');
+  }
 }
 
 function closeReschedule() {
@@ -20481,6 +20670,11 @@ function initDatePicker(id, initialDateStr = null, onChange = null, opts = {}) {
     ? (opts.minDate instanceof Date ? opts.minDate : new Date(String(opts.minDate) + 'T00:00:00'))
     : null;
   if (md) md.setHours(0, 0, 0, 0);
+  // opts.maxDate: later days render disabled (e.g. Date In can't pass Date Out).
+  const xd = opts.maxDate
+    ? (opts.maxDate instanceof Date ? new Date(opts.maxDate.getTime()) : new Date(String(opts.maxDate) + 'T00:00:00'))
+    : null;
+  if (xd) xd.setHours(0, 0, 0, 0);
 
   DatePickerState[id] = {
     selectedDate: new Date(initialYear, initialMonth, initialDay),
@@ -20490,6 +20684,7 @@ function initDatePicker(id, initialDateStr = null, onChange = null, opts = {}) {
     onChange,
     picked: !!initialDateStr,
     minDate: md,
+    maxDate: xd,
     presets: Array.isArray(opts.presets) && opts.presets.length ? opts.presets : null,
     placeholder: opts.placeholder || ''
   };
@@ -20541,15 +20736,18 @@ function updateDatePickerDisplay(id) {
   const isoText = formatDateISO(state.selectedDate);
 
   if (id === 'scan-date-in-picker') {
+    // Date In is never auto-filled: blank until the user picks it.
+    const container = document.getElementById(id);
     const disp = document.getElementById('scan-date-in-display');
     const rel = document.getElementById('scan-date-in-relative');
     const input = document.getElementById('scan-date-in');
-    if (disp) disp.textContent = dateText;
+    if (container) container.classList.toggle('picked', !!state.picked);
+    if (disp) disp.textContent = state.picked ? dateText : 'Select date';
     if (rel) {
-      rel.textContent = relText;
-      rel.style.display = relText ? 'inline-block' : 'none';
+      rel.textContent = state.picked ? relText : '';
+      rel.style.display = (state.picked && relText) ? 'inline-block' : 'none';
     }
-    if (input) input.value = isoText;
+    if (input) input.value = state.picked ? isoText : '';
   } else if (id === 'dispatch-date-out-picker') {
     const disp = document.getElementById('dispatch-date-out-display');
     const rel = document.getElementById('dispatch-date-out-relative');
@@ -20561,6 +20759,7 @@ function updateDatePickerDisplay(id) {
     }
     if (input) input.value = isoText;
     syncCartTimeVisibility();
+    syncCartDateGuard();
   } else if (id === 'scan-do-date-picker' || id === 'scan-so-date-picker') {
     const prefix = id === 'scan-do-date-picker' ? 'scan-do-date' : 'scan-so-date';
     const container = document.getElementById(id);
@@ -20627,7 +20826,8 @@ function renderDatePickerPopover(id) {
   }
   // Days of month
   for (let d = 1; d <= daysInMonth; d++) {
-    if (minTime !== null && new Date(state.viewYear, state.viewMonth, d).getTime() < minTime) {
+    const dayT = new Date(state.viewYear, state.viewMonth, d).getTime();
+    if ((minTime !== null && dayT < minTime) || (state.maxDate && dayT > state.maxDate.getTime())) {
       daysHtml += `<div class="dp-day-cell dp-day-disabled">${d}</div>`;
       continue;
     }
@@ -20694,10 +20894,12 @@ function selectDatePickerDate(id, y, m, d) {
   if (!state) return;
   const nd = new Date(y, m, d);
   if (state.minDate && nd < state.minDate) return;
+  if (state.maxDate && nd > state.maxDate) return;
   state.selectedDate = nd;
   state.viewYear = y;
   state.viewMonth = m;
   state.picked = true;
+  state.touched = true;
   updateDatePickerDisplay(id);
   const el = document.getElementById(id);
   if (el) el.classList.remove('open');
@@ -20719,6 +20921,7 @@ function applyDatePickerPreset(id, preset) {
   const now = new Date();
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
   if (state.minDate && d < state.minDate) return;
+  if (state.maxDate && d > state.maxDate) return;
   state.selectedDate = d;
   state.viewYear = state.selectedDate.getFullYear();
   state.viewMonth = state.selectedDate.getMonth();
@@ -21653,7 +21856,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   
   // Initialize Custom Datepickers with today's date
   const todayStr = formatDateISO(new Date());
-  initDatePicker('scan-date-in-picker', todayStr);
+  initDatePicker('scan-date-in-picker', null);   // Date In is chosen by the user, never auto-filled
   initDatePicker('dispatch-date-out-picker', todayStr);
   initDatePicker('rma-return-date-picker', todayStr, null, { inputId: 'rma-return-date' });
   initDatePicker('avail-datein-picker', null, setAvailDateFilter);

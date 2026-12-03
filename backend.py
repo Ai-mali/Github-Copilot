@@ -653,6 +653,21 @@ class RescheduleBody(BaseModel):
     new_date: str = Field(min_length=1)
 
 
+class FixDateInBody(BaseModel):
+    items: list[dict] = Field(min_length=1)     # [{serial, model}]
+    date_in: str = Field(min_length=1)
+
+
+@app.post("/api/sales/fix-date-in")
+def fix_sale_date_in(body: FixDateInBody):
+    _fresh()
+    done, err = store.fix_date_in(body.items, body.date_in)
+    if err:
+        return JSONResponse({"ok": False, "error": err}, status_code=400)
+    _saved()
+    return {"ok": True, "serials": done}
+
+
 @app.post("/api/sales/reschedule")
 def reschedule_sale(body: RescheduleBody):
     _fresh()
@@ -673,6 +688,14 @@ class StockOutBody(BaseModel):
 @app.post("/api/stock-out")
 def stock_out(body: StockOutBody):
     _fresh()
+    bad = store.dateout_conflicts(body.serials, body.date_out, items=body.items)
+    if bad:
+        first = bad[0]
+        raise HTTPException(
+            status_code=400,
+            detail=(f"Date Out can't be earlier than Date In: {first['serial']} "
+                    f"came in on {first['date_in']}"
+                    + (f" (+{len(bad) - 1} more)" if len(bad) > 1 else "")))
     done, units = store.stock_out(body.serials, body.customer, body.date_out,
                                   items=body.items)
     _saved()

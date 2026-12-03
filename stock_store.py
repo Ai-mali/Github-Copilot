@@ -1101,6 +1101,72 @@ class StockStore:
             self.save(backup=True)
         return done, done_units
 
+    def fix_date_in(self, items: list[dict], date_in: str) -> tuple[list[str], str]:
+        """Correct the Date In of SOLD units (it was entered later than the
+        Date Out). The new Date In can't be later than the unit's Date Out.
+        Returns (serials changed, error)."""
+        d_new = parse_datetime_safe(date_in or "")
+        new_d = d_new.date() if d_new else parse_date_safe(date_in or "")
+        if new_d is None:
+            return [], "Invalid Date In"
+        pairs = {(str(i.get("serial") or "").strip().lower(),
+                  str(i.get("model") or "").strip())
+                 for i in (items or []) if isinstance(i, dict)}
+        if not pairs:
+            return [], "No units given"
+        targets = [r for r in self.records
+                   if str(r["Status"]).strip() == SOLD
+                   and (str(r["Serial"]).strip().lower(), str(r["Model"]).strip()) in pairs]
+        if not targets:
+            return [], "No sold units found"
+        for r in targets:
+            out_dt = parse_datetime_safe(str(r.get("Date Out") or ""))
+            out_d = out_dt.date() if out_dt else parse_date_safe(str(r.get("Date Out") or ""))
+            if out_d and new_d > out_d:
+                return [], (f"Date In can't be later than the Date Out "
+                            f"({out_d.isoformat()}) of {r['Serial']}")
+        iso = new_d.isoformat()
+        done, olds = [], set()
+        for r in targets:
+            olds.add(str(r.get("Date In") or "").strip())
+            r["Date In"] = iso
+            self.recs.cell(row=r["_row"], column=4, value=iso)
+            done.append(str(r["Serial"]))
+        self.log_activity("Date In Corrected",
+                          model=", ".join(sorted({str(r['Model']) for r in targets})),
+                          count=len(done),
+                          details=f"{', '.join(sorted(olds))} → {iso} | {len(done)} units | Serials: {', '.join(done)}")
+        self.save(backup=True)
+        return done, ""
+
+    def dateout_conflicts(self, serials: list[str], date_out: str,
+                          items: list[dict] | None = None) -> list[dict]:
+        """In-stock units in this dispatch whose Date In is later than the
+        requested Date Out (a unit can't leave before it came in)."""
+        out_dt = parse_datetime_safe(date_out or "")
+        out_d = out_dt.date() if out_dt else parse_date_safe(date_out or "")
+        if out_d is None:
+            return []
+        wanted = {s.strip().lower() for s in serials if s.strip()}
+        pairs = {(str(i.get("serial") or "").strip().lower(),
+                  str(i.get("model") or "").strip())
+                 for i in (items or []) if isinstance(i, dict)}
+        bad = []
+        for rec in self.records:
+            if str(rec["Status"]).strip() != IN_STOCK:
+                continue
+            s_low = str(rec["Serial"]).strip().lower()
+            if pairs:
+                if (s_low, str(rec["Model"]).strip()) not in pairs:
+                    continue
+            elif s_low not in wanted:
+                continue
+            d_in = parse_date_safe(str(rec.get("Date In") or ""))
+            if d_in and d_in > out_d:
+                bad.append({"serial": str(rec["Serial"]), "model": str(rec["Model"]),
+                            "date_in": d_in.isoformat()})
+        return bad
+
     def revert_sale(self, batch: str = "", customer: str = "",
                     date_out: str = "") -> tuple[list[str], str, list[dict]]:
         """Undo a whole dispatch: flip its Sold units back to In Stock and
@@ -1172,6 +1238,12 @@ class StockStore:
                             and str(r.get("Date Out") or "").strip() == dout))]
         if not targets:
             return [], "No sold units found for this dispatch"
+        new_d = new_dt.date()
+        for r in targets:
+            d_in = parse_date_safe(str(r.get("Date In") or ""))
+            if d_in and d_in > new_d:
+                return [], (f"Delivery date can't be earlier than the Date In "
+                            f"({d_in.isoformat()}) of {r['Serial']}")
         old_dates = {str(r.get("Date Out") or "").strip() for r in targets}
         done = []
         for rec in targets:

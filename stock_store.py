@@ -69,6 +69,14 @@ BRAND_COLORS = ["#26d07c", "#3b82f6", "#f59e0b", "#a78bfa",
 IN_STOCK = "In Stock"
 SOLD = "Sold"
 QUARANTINED = "Quarantined"
+# A booking (sold with a future Date Out) is "held": its Batch id ends with this marker
+# and stays booked after the date arrives, until it is released by hand
+# (Release Now) - it never turns into a dispatch on its own.
+HOLD = "~H"
+
+
+def is_held(batch) -> bool:
+    return str(batch or "").endswith(HOLD)
 
 
 def parse_date_safe(d_str: str) -> datetime.date | None:
@@ -285,6 +293,14 @@ class StockStore:
                 continue
             rec["Batch"] = str(rec.get("Batch") or "")
             rec["_row"] = idx  # Excel row, so updates hit the right cells
+            if (str(rec.get("Status") or "").strip() == SOLD and rec["Batch"]
+                    and not is_held(rec["Batch"])):
+                # a booking made before holds existed: keep it booked after its date
+                dt0 = parse_datetime_safe(str(rec.get("Date Out") or ""))
+                if dt0 and dt0 > datetime.datetime.now():
+                    rec["Batch"] += HOLD
+                    self.recs.cell(row=idx, column=8, value=rec["Batch"])
+                    self._schema_dirty = True
             self.records.append(rec)
             self._pair_set.add(self._pair_key(rec["Model"], rec["Serial"]))
             self._model_canon.setdefault(str(rec["Model"]).strip().upper(),
@@ -1063,6 +1079,9 @@ class StockStore:
         (sold serials, sold {serial, model} units)."""
         batch = ("SALE-" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
                  + "-" + uuid.uuid4().hex[:5].upper())
+        out_dt = parse_datetime_safe(str(date_out or ""))
+        if out_dt and out_dt > datetime.datetime.now():
+            batch += HOLD                  # booking: stays booked until released by hand
         wanted = {s.strip().lower() for s in serials if s.strip()}
         pairs = {(str(i.get("serial") or "").strip().lower(),
                   str(i.get("model") or "").strip())
@@ -1214,7 +1233,8 @@ class StockStore:
         return done, "", units
 
     def reschedule_sale(self, batch: str = "", customer: str = "",
-                        date_out: str = "", new_date: str = "") -> tuple[list[str], str]:
+                        date_out: str = "", new_date: str = "",
+                        release: bool = False) -> tuple[list[str], str]:
         """Move a booked dispatch to a new delivery date.
         Matches the whole Batch like revert_sale does — a booking is one
         checkout, so its delivery date moves as a unit. No date restrictions —
@@ -1250,8 +1270,11 @@ class StockStore:
             row = rec["_row"]
             rec["Date Out"] = new_date
             self.recs.cell(row=row, column=7, value=new_date)
+            if release and is_held(rec.get("Batch")):       # Release Now: no longer a booking
+                rec["Batch"] = str(rec["Batch"])[:-len(HOLD)]
+                self.recs.cell(row=row, column=8, value=rec["Batch"])
             done.append(str(rec["Serial"]))
-        self.log_activity("Booking Rescheduled",
+        self.log_activity("Booking Released" if release else "Booking Rescheduled",
                           model=", ".join(sorted({str(r['Model']) for r in targets})),
                           count=len(done),
                           details=f"Customer: {targets[0].get('Customer', '')} | Batch: {batch or 'legacy'} | {', '.join(sorted(old_dates))} → {new_date} | {len(done)} units")

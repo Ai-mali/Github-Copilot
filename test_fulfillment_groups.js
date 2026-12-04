@@ -38,7 +38,10 @@ eval(extractFn('parseDateAny'));
 eval(extractFn('parseDateTimeAny'));
 eval(extractFn('fmtDMY'));
 eval(extractFn('fmtDMYTime'));
+eval(extractFn('tlHeld'));
 eval(extractFn('isTrackBooked'));
+eval(extractFn('isTrackDue'));
+eval(extractFn('tlStatusWord'));
 eval(extractFn('naturalCompareSerials'));
 eval(extractFn('buildTrackGroups'));
 eval(extractFn('tlFmtDate'));
@@ -355,6 +358,13 @@ DB.trackList = [
   await exportTrackCustomers(['Nobody'], false);
   check('unknown customer -> nothing exported', __fetchJobs.length === 0 && __toasts.length === 1);
   DB.trackCustTicked = new Set();
+
+  /* held bookings: stay booked after their date until released by hand */
+  const held = (d) => ({ batch: 'SALE-20261203-101010-ABCDE~H', dateOut: d });
+  check('held booking with a future date = Booked', tlStatusWord(held(FUTURE)) === 'Booked');
+  check('held booking whose date arrived = Due (not dispatched)', tlStatusWord(held(PAST)) === 'Due' && isTrackBooked(held(PAST)));
+  check('released batch with a past date = Dispatched', tlStatusWord({ batch: 'SALE-20261203-101010-ABCDE', dateOut: PAST }) === 'Dispatched');
+  check('legacy future date without hold still Booked', tlStatusWord({ batch: 'SALE-1', dateOut: FUTURE }) === 'Booked');
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

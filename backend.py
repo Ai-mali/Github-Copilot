@@ -664,6 +664,7 @@ class RescheduleBody(BaseModel):
     customer: str = ""
     date_out: str = ""
     new_date: str = Field(min_length=1)
+    release: bool = False           # Release Now: the booking becomes a normal dispatch
 
 
 class FixDateInBody(BaseModel):
@@ -684,7 +685,8 @@ def fix_sale_date_in(body: FixDateInBody):
 @app.post("/api/sales/reschedule")
 def reschedule_sale(body: RescheduleBody):
     _fresh()
-    done, err = store.reschedule_sale(body.batch, body.customer, body.date_out, body.new_date)
+    done, err = store.reschedule_sale(body.batch, body.customer, body.date_out, body.new_date,
+                                     release=body.release)
     if err:
         return JSONResponse({"ok": False, "error": err}, status_code=400)
     _saved()

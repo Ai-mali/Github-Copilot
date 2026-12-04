@@ -77,8 +77,9 @@ def _fill_available_sheet(ws, keys, stock, booked, title="Available Stock"):
 
 def _count_stock(records, now):
     """({(brand, model): in-stock units}, {(brand, model): booked units}).
-    Booked = sold with a Date Out still in the future."""
-    from stock_store import IN_STOCK, SOLD, parse_datetime_safe
+    Booked = sold with a Date Out still in the future, or a held booking whose date
+    has arrived but that nobody has released yet."""
+    from stock_store import IN_STOCK, SOLD, is_held, parse_datetime_safe
 
     stock, booked = {}, {}
     for rec in records:
@@ -89,7 +90,7 @@ def _count_stock(records, now):
             stock[key] = stock.get(key, 0) + 1
         elif status == SOLD:
             dt = parse_datetime_safe(str(rec.get("Date Out") or ""))
-            if dt and dt > now:
+            if is_held(rec.get("Batch")) or (dt and dt > now):
                 booked[key] = booked.get(key, 0) + 1
     return stock, booked
 
@@ -485,7 +486,7 @@ def _warranty_label(w: dict) -> str:
 
 def sell_rows(track: list[dict], now=None) -> list[dict]:
     """store.track_list() dicts -> the row shape build_sell_workbook writes."""
-    from stock_store import parse_datetime_safe
+    from stock_store import is_held, parse_datetime_safe
 
     now = now or datetime.datetime.now()
     rows = []
@@ -497,7 +498,8 @@ def sell_rows(track: list[dict], now=None) -> list[dict]:
             "customer": r.get("customer", ""),
             "wstatus": _warranty_label(r.get("warranty") or {}),
             "wexpiry": (r.get("warranty") or {}).get("expiry", ""),
-            "status": "Booked" if (dt and dt > now) else "Dispatched",
+            "status": ("Due" if (dt and dt <= now) else "Booked")
+                      if (is_held(r.get("batch")) or (dt and dt > now)) else "Dispatched",
         })
     return rows
 

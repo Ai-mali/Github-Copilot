@@ -11109,7 +11109,7 @@ body:not(.theme-light) .licm-banner-chip { background: rgba(255,255,255,.08); }
       <!-- Impact notice (text only — the backend moves warranty dates) -->
       <div class="rs-banner">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-        <p style="margin:0;">The whole booking moves together. <b>The warranty starts only when the booking is released</b> (Release). A booking is never released by itself: when its date arrives it shows <b>Due</b> until you click <b>Release</b>, which dispatches it with the date and time above (not later than now).</p>
+        <p style="margin:0;">The whole booking moves together. <b>The warranty starts only when the booking is released</b> (Release). A booking is never released by itself: when its date arrives it shows <b>Due</b> until you click <b>Release</b>, which dispatches it with the date and time above (if that is later than now, it is dispatched now).</p>
       </div>
     </div>
     <div class="modal-footer" style="display:flex; justify-content:space-between; gap:8px;">
@@ -17136,8 +17136,8 @@ function renderReschedule() {
   if (relBtn) {
     const picked = cur.date ? parseDateTimeAny(`${cur.date} ${cur.time || '00:00'}`) : null;
     const future = !!picked && picked.getTime() > Date.now();
-    relBtn.disabled = !cur.date || rsBad || future;
-    relBtn.title = future ? 'Release dispatches the unit, so the date and time cannot be in the future. Use Save New Date to move the booking.'
+    relBtn.disabled = !cur.date || rsBad;
+    relBtn.title = future ? 'Release now: the date above is later than now, so the unit is dispatched at the current time. Use Save New Date to move the booking instead.'
       : 'Dispatch with the date and time above';
   }
 }
@@ -17302,7 +17302,12 @@ async function doReleaseNow() {
   if (!st || !st.selectedDate) { showToast('Pick the dispatch date.'); return; }
   const tmEl = document.getElementById('rs-time');
   const tm = tmEl && /^\d{2}:\d{2}$/.test(tmEl.value) ? tmEl.value : '07:00';
-  const newDate = `${formatDateISO(st.selectedDate)} ${tm}`;      // the date and time shown in the window
+  let newDate = `${formatDateISO(st.selectedDate)} ${tm}`;      // the date and time shown in the window
+  const pk = parseDateTimeAny(newDate);
+  if (pk && pk.getTime() > Date.now()) {            // released early: a dispatch cannot be in the future, so use now
+    const n = new Date();
+    newDate = `${formatDateISO(n)} ${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`;
+  }
   try {
     const res = await apiPost('/api/sales/reschedule', {
       batch: _rescheduleCtx.batch,

@@ -8927,6 +8927,8 @@ body:not(.theme-light) .licm-banner-chip { background: rgba(255,255,255,.08); }
 .cart-date-warn { display: none; margin-top: 5px; font-size: 11px; font-weight: 600; color: #ef4444; line-height: 1.35; }
 .cart-date-warn.show { display: block; }
 #dispatch-date-out-picker.dp-bad .datepicker-trigger { border-color: #ef4444; }
+#dispatch-date-out-picker .dp-icon-chevron { display: none; }   /* room for the Time box on the same row */
+#dispatch-date-out-picker .datepicker-trigger { padding-right: 8px !important; }
 .tl-fix-ico { flex: none; border: 0; background: rgba(245, 158, 11, .16); color: #f59e0b; width: 18px; height: 18px; padding: 0; border-radius: 50%; font-size: 11px; line-height: 18px; cursor: pointer; }
 .tl-fix-ico:hover { background: rgba(245, 158, 11, .38); }
 .tl-date .tl-date-bad { color: #f59e0b; font-weight: 700; }
@@ -9550,6 +9552,8 @@ body:not(.theme-light) .licm-banner-chip { background: rgba(255,255,255,.08); }
 
               <div style="display:flex; flex-direction:column; gap:10px; margin-top:2px;">
                 <div>
+                  <div style="display:flex; gap:8px; align-items:flex-start;">
+                  <div style="flex:1 1 auto; min-width:0;">
                   <label class="form-label" style="margin-bottom:3px; font-size:11px; font-weight:600;">Date Out</label>
                   <div class="custom-datepicker" id="dispatch-date-out-picker" style="width:100%;">
                     <input type="hidden" id="cart-date-out" value="2026-09-18">
@@ -9570,11 +9574,11 @@ body:not(.theme-light) .licm-banner-chip { background: rgba(255,255,255,.08); }
                     </button>
                     <div class="datepicker-popover" id="dispatch-date-out-popover"></div>
                   </div>
-                  <div class="cart-date-warn" id="cart-date-warn" role="alert"></div>
-                  <div id="cart-time-row" style="display:none; margin-top:8px;">
-                    <label class="form-label" style="margin-bottom:3px; font-size:11px; font-weight:600;">Delivery Time (24h)</label>
+                  </div>
+                  <div id="cart-time-row" style="flex:0 0 88px;">
+                    <label class="form-label" style="margin-bottom:3px; font-size:11px; font-weight:600; white-space:nowrap;">Time (24h)</label>
                     <div class="rs-time-wrap" id="cart-time-wrap">
-                      <button type="button" class="rs-time-btn" id="cart-time-btn" onclick="cartToggleTimePop(event)" style="height:34px;">
+                      <button type="button" class="rs-time-btn" id="cart-time-btn" onclick="cartToggleTimePop(event)" style="height:31px;">
                         <span class="rs-time-text" id="cart-time-text">07:00</span>
                         <svg class="rs-time-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
                       </button>
@@ -9582,6 +9586,8 @@ body:not(.theme-light) .licm-banner-chip { background: rgba(255,255,255,.08); }
                       <div class="rs-time-pop" id="cart-time-pop"></div>
                     </div>
                   </div>
+                  </div>
+                  <div class="cart-date-warn" id="cart-date-warn" role="alert"></div>
                 </div>
                 <div>
                   <button class="btn btn-primary" id="cart-checkout-btn" style="justify-content:center; padding:8px 12px; font-size:12.5px; font-weight:700; width:100%; white-space:nowrap; box-shadow:0 2px 8px rgba(38,208,124,0.25);" onclick="processCartCheckout()">
@@ -16214,21 +16220,32 @@ function syncCartDateGuard() {
   return !bad;
 }
 
-/* Delivery time only matters for bookings (future Date Out); same-day
-   checkouts stay date-only, so the time row hides unless the picked
-   date is after today. */
-function cartTimeVisible() {
+/* Delivery time sits next to the Date Out. Today = the current time (HH:MM, stays live until
+   you pick a time yourself); another day starts at 07:00 (kept once you pick a time). */
+function cartNowHHMM() {
+  const n = new Date();
+  return `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`;
+}
+function cartDateIsToday() {
   const el = document.getElementById('cart-date-out');
   const d = el && parseDateAny(el.value);
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  return !!(d && d.getTime() > today.getTime());
+  const t = new Date(); t.setHours(0, 0, 0, 0);
+  return !!d && d.getTime() === t.getTime();
 }
-function syncCartTimeVisibility() {
-  const row = document.getElementById('cart-time-row');
-  if (row) row.style.display = cartTimeVisible() ? '' : 'none';
-  const tw = document.getElementById('cart-time-wrap');
-  if (row && row.style.display === 'none' && tw) tw.classList.remove('open');
+function syncCartTimeDefault(force) {
+  const input = document.getElementById('cart-time-out');
+  if (!input) return;
+  if (cartDateIsToday()) {
+    if (force) input.dataset.touched = '';
+    if (!input.dataset.touched) input.value = cartNowHHMM();
+  } else if (!input.dataset.touched) {
+    input.value = '07:00';
+  }
+  const txt = document.getElementById('cart-time-text');
+  if (txt) txt.textContent = input.value;
 }
+function syncCartTimeVisibility() { syncCartTimeDefault(true); }
+setInterval(() => { try { if (cartDateIsToday()) syncCartTimeDefault(false); } catch (e) {} }, 20000);
 
 /* 24h popover for the dispatch Delivery Time field — same widget style
    as the reschedule modal's picker (shared .rs-time-* classes). The
@@ -16265,6 +16282,7 @@ function cartToggleTimePop(e) {
 function cartPickTime(v, part) {
   const input = document.getElementById('cart-time-out');
   if (!input) return;
+  input.dataset.touched = '1';          // your own time: no longer follows the clock
   const cur = input.value || '07:00';
   const [h, m] = cur.split(':');
   input.value = part === 'h'
@@ -16299,11 +16317,12 @@ async function processCartCheckout() {
   DB._checkoutBusy = true;
   const isoOut = document.getElementById('cart-date-out').value
     || formatDateISO(new Date());
-  /* Bookings (future date) carry a delivery time — default 07:00. */
+  /* Date Out always carries a time: today = the current time (unless you picked one), another day = the
+     chosen time (07:00 by default). A time later today makes it a booking. */
   const tEl = document.getElementById('cart-time-out');
-  const dateOut = (cartTimeVisible() && tEl && /^\d{2}:\d{2}$/.test(tEl.value))
-    ? `${isoOut} ${tEl.value}`
-    : isoOut;
+  const liveNow = cartDateIsToday() && !(tEl && tEl.dataset.touched);
+  const tm = liveNow ? cartNowHHMM() : (tEl && /^\d{2}:\d{2}$/.test(tEl.value) ? tEl.value : '07:00');
+  const dateOut = `${isoOut} ${tm}`;
   const sent = DB.stagedCart.map(i => i.serial);
   const stockOutViewState = DB.activeTab === 'stock-out'
     ? captureStockOutViewState() : null;

@@ -4,6 +4,9 @@ Newest first. **Every change adds an entry here and bumps `VERSION`** (one line,
 Version rule: `MAJOR.MINOR.PATCH` - PATCH = small fix / polish, MINOR = new feature or Excel schema change, MAJOR = big redesign.
 The version shows under the app name in the title bar and in the exe file name (`VRE AC Stock v<version>.exe`).
 
+## 1.4.42 - 2026-12-04
+- Changed: Stock Out checkout - Date Out and the Time box now sit on one row (the date box is narrower). The time is always shown: when the date is today it is the current time (HH:MM, it follows the clock until you pick a time yourself); for another day it starts at 07:00 and keeps the time you pick. Date Out is now saved with the time, so a time later today makes a booking (Booked, then Due at that time) instead of an instant dispatch; the current time (or earlier) still dispatches at once.
+
 ## 1.4.41 - 2026-12-04
 - Changed: the "Release Now" button of a booking is now **Release** and dispatches the unit with the date and time chosen in the window (it used to ignore them and always use the current moment). A booking whose date has arrived (Due) opens on today and the current time, so a plain click still dispatches now. Release is disabled for a date before the unit's Date In or a time in the future (use Save New Date to move a booking). The warranty starts from the released date and time.
 

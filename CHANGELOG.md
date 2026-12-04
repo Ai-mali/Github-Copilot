@@ -4,6 +4,12 @@ Newest first. **Every change adds an entry here and bumps `VERSION`** (one line,
 Version rule: `MAJOR.MINOR.PATCH` - PATCH = small fix / polish, MINOR = new feature or Excel schema change, MAJOR = big redesign.
 The version shows under the app name in the title bar and in the exe file name (`VRE AC Stock v<version>.exe`).
 
+## 1.4.45 - 2026-12-04
+- Changed: Group export - the Note column now says what is booked on a pair row, so the Booking number is not read as a full set: "Booked: 3 x RZFC71AGV19 (outdoor only)", "Booked: 3 x FCFC71AV1F (indoor only)", "Booked: 3 sets" (indoor and outdoor booked together) or "Booked: 2 x FCFC71AV1F + 3 x RZFC71AGV19".
+
+## 1.4.44 - 2026-12-04
+- Fixed: Group export - booked units of a paired model were not counted in the Booking column (e.g. 3 FCFC71AV1F booked showed TOTAL 17, Booking 0 and "3 x FCFC71AV1F without outdoor"). Sets are now counted on all the units in the store (in stock + booked), so a booked indoor still pairs with an outdoor that is in stock: TOTAL 20, Booking 3, Balance 17. A set counts as booked when its indoor (or its outdoor) is booked; the "without indoor / without outdoor" notes use the same totals.
+
 ## 1.4.43 - 2026-12-04
 - Fixed: a booking that is not due yet (for example booked for 14:58 and opened at 13:00) could not be released, because Release was disabled for a future time. Release is now always available: when the date and time in the window are later than now, the unit is dispatched at the current time (released early); an earlier or current date and time are used as shown. Release stays disabled only for a date before the unit's Date In.
 

@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 
 from openpyxl import Workbook
+from openpyxl.comments import Comment
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.worksheet.properties import PageSetupProperties
 
@@ -93,6 +94,29 @@ def _count_stock(records, now):
             if is_held(rec.get("Batch")) or (dt and dt > now):
                 booked[key] = booked.get(key, 0) + 1
     return stock, booked
+
+
+def _booked_who(records, now):
+    """{(brand, model): [[customer, units], ...]} for the booked units (same rule as _count_stock)."""
+    from stock_store import SOLD, is_held, parse_datetime_safe
+
+    who = {}
+    for rec in records:
+        if str(rec.get("Status") or "").strip() != SOLD:
+            continue
+        dt = parse_datetime_safe(str(rec.get("Date Out") or ""))
+        if not (is_held(rec.get("Batch")) or (dt and dt > now)):
+            continue
+        key = (str(rec.get("Brand") or "").strip() or "UNBRANDED", str(rec.get("Model") or "").strip())
+        cust = str(rec.get("Customer") or "").strip() or "?"
+        lst = who.setdefault(key, [])
+        for e in lst:
+            if e[0] == cust:
+                e[1] += 1
+                break
+        else:
+            lst.append([cust, 1])
+    return who
 
 
 def _fill_broken_sheet(ws, broken):
@@ -217,7 +241,7 @@ def _looks_outdoor(model):
     return bool(re.match(r"^R", str(model or "").strip(), re.I))
 
 
-def _manual_groups(stock, booked, catalog):
+def _manual_groups(stock, booked, catalog, who=None):
     """Group the stock into the manual layout.
     Returns [(category, [row dict, ...]), ...] - categories in catalog order,
     empty ones left out, 'Other' (models without a pair in the three set
@@ -237,6 +261,21 @@ def _manual_groups(stock, booked, catalog):
 
     def counts(key):
         return stock.get(key, 0), booked.get(key, 0)
+
+    whoq = {k: [list(e) for e in v] for k, v in (who or {}).items()}
+
+    def take_who(key, name, n):
+        """The first n booked units of this model as [(model, customer, units)] (for the cell comment)."""
+        out = []
+        for e in whoq.get(key, []):
+            if n <= 0:
+                break
+            m = min(n, e[1])
+            if m:
+                out.append((name, e[0], m))
+                e[1] -= m
+                n -= m
+        return out
 
     # indoor first: a row typed the other way round (outdoor in the Model column) is turned
     # round; rows with the same indoor are merged (outdoors added in order)
@@ -281,7 +320,8 @@ def _manual_groups(stock, booked, catalog):
                     cat = "Other"
                 rows.append({"cat": cat, "ord": len(rows), "type": t["type"],
                              "model": ik[1], "hp": t["hp"], "brand": b,
-                             "stock": s, "booked": bk, "note": note})
+                             "stock": s, "booked": bk, "note": note,
+                             "who": take_who(ik, ik[1], bk)})
                 continue
             si, bi = counts(ik) if ik else (0, 0)
             iname = ik[1] if ik else t["model"]
@@ -302,7 +342,7 @@ def _manual_groups(stock, booked, catalog):
                 rem[1] -= tb
                 need -= take
                 bo_row += tb
-                parts.append((o, oname, take, tb))
+                parts.append((o, oname, take, tb, ok))
             sets = sum(x[2] for x in parts)
             rb = min(sets, max(bi, bo_row))                     # booked sets of this indoor row
             if ik:
@@ -312,7 +352,7 @@ def _manual_groups(stock, booked, catalog):
             used = [x for x in parts if x[2]] or parts[:1]
             bi_left = bi
             lone = need                         # indoor units left without an outdoor
-            for n, (o, oname, take, tbo) in enumerate(used):
+            for n, (o, oname, take, tbo, ok) in enumerate(used):
                 bk_n = min(take, rb)
                 rb -= bk_n
                 ib = min(take, bi_left)                 # booked indoor units on this row
@@ -328,10 +368,11 @@ def _manual_groups(stock, booked, catalog):
                 note = "; ".join(x for x in (bnote, f"{lone} x {iname} without outdoor" if lone and n == len(used) - 1 else "") if x)
                 row = {"cat": t["category"] or "Other", "ord": len(rows), "type": t["type"],
                        "model": f"{iname}/{oname}", "hp": t["hp"], "brand": b,
-                       "stock": take - bk_n, "booked": bk_n, "note": note}
+                       "stock": take - bk_n, "booked": bk_n, "note": note,
+                       "who": (take_who(ik, iname, ib) if ik else []) + (take_who(ok, oname, tbo) if ok else [])}
                 rows.append(row)
                 last_row[(b, o.lower())] = (row, oname)
-            for o, oname, _, _ in parts:        # an unused outdoor can still show its leftover on the last row
+            for o, oname, _, _, _ in parts:     # an unused outdoor can still show its leftover on the last row
                 last_row.setdefault((b, o.lower()), (rows[-1], oname))
     for (b, o), (row, oname) in last_row.items():     # outdoor units nobody used
         left = pool.get((b, o), [0, 0])[0]
@@ -355,7 +396,7 @@ def _manual_groups(stock, booked, catalog):
         s, bk = counts(k)
         other.append({"cat": "Other", "ord": 0, "type": "", "model": k[1], "hp": "",
                       "brand": k[0], "stock": s, "booked": bk,
-                      "note": "Not in model_catalog.xlsx"})
+                      "note": "Not in model_catalog.xlsx", "who": take_who(k, k[1], bk)})
     if other:
         out = [g for g in out if g[0] != "Other"]
         out.append(("Other", other))
@@ -411,6 +452,14 @@ def _fill_manual_sheet(ws, groups, title="Available Stock"):
             for c, v in enumerate(vals, 1):
                 ws.cell(row=r, column=c, value=v if v != "" else None)
             ws.cell(row=r, column=8, value=f"=F{r}-G{r}")
+            if row["booked"] and row.get("who"):          # hover the Booking number: who booked what
+                merged = {}
+                for mname, cust, q in row["who"]:
+                    merged[(mname, cust)] = merged.get((mname, cust), 0) + q
+                cm = Comment("Booked:\n" + "\n".join(f"{m} ({q}) - {c}" for (m, c), q in merged.items()),
+                             "VRE AC Stock")
+                cm.width, cm.height = 280, 22 * (len(merged) + 2)
+                ws.cell(row=r, column=7).comment = cm
             if has_note and row["note"]:
                 nc = ws.cell(row=r, column=9, value=row["note"])
                 nc.font = Font(name=_MFONT, size=11, color="000000")
@@ -459,6 +508,7 @@ def build_available_manual_workbook(records, now=None, returns=None, catalog=Non
     if catalog is None:
         catalog = model_catalog.seed_entries()
     stock, booked = _count_stock(records, now)
+    who = _booked_who(records, now)
     wb = Workbook()
     if brands:                       # ticked brands: one sheet per brand, each in the group (pair) layout
         want = []
@@ -470,7 +520,7 @@ def build_available_manual_workbook(records, now=None, returns=None, catalog=Non
         for b in sorted(want):
             st = {k: v for k, v in stock.items() if k[0].upper() == b}
             bk = {k: v for k, v in booked.items() if k[0].upper() == b}
-            groups = _manual_groups(st, bk, catalog)
+            groups = _manual_groups(st, bk, catalog, who)
             if not groups:
                 continue                  # brand with no units: no sheet
             name = next(k[0] for k in list(st) + list(bk))
@@ -484,7 +534,7 @@ def build_available_manual_workbook(records, now=None, returns=None, catalog=Non
     else:
         ws = wb.active
         ws.title = "Available"
-        _fill_manual_sheet(ws, _manual_groups(stock, booked, catalog))
+        _fill_manual_sheet(ws, _manual_groups(stock, booked, catalog, who))
     broken = _broken_rows(records, returns)
     if broken:
         _fill_broken_sheet(wb.create_sheet("Broken"), broken)

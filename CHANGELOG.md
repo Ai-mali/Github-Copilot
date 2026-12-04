@@ -4,6 +4,9 @@ Newest first. **Every change adds an entry here and bumps `VERSION`** (one line,
 Version rule: `MAJOR.MINOR.PATCH` - PATCH = small fix / polish, MINOR = new feature or Excel schema change, MAJOR = big redesign.
 The version shows under the app name in the title bar and in the exe file name (`VRE AC Stock v<version>.exe`).
 
+## 1.4.46 - 2026-12-04
+- New: Group export - hover the Booking number and a comment shows exactly what is booked and for whom, one line per model and customer: "RZFC71AGV19 (2) - NONO" (a red corner mark shows the cell has it). It works on pair rows (indoor and outdoor lines) and on rows without a pair.
+
 ## 1.4.45 - 2026-12-04
 - Changed: Group export - the Note column now says what is booked on a pair row, so the Booking number is not read as a full set: "Booked: 3 x RZFC71AGV19 (outdoor only)", "Booked: 3 x FCFC71AV1F (indoor only)", "Booked: 3 sets" (indoor and outdoor booked together) or "Booked: 2 x FCFC71AV1F + 3 x RZFC71AGV19".
 

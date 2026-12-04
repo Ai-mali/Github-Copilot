@@ -97,7 +97,7 @@ def _count_stock(records, now):
 
 
 def _booked_who(records, now):
-    """{(brand, model): [[customer, units], ...]} for the booked units (same rule as _count_stock)."""
+    """{(brand, model): [[customer, units, [serials]], ...]} for the booked units (same rule as _count_stock)."""
     from stock_store import SOLD, is_held, parse_datetime_safe
 
     who = {}
@@ -109,13 +109,15 @@ def _booked_who(records, now):
             continue
         key = (str(rec.get("Brand") or "").strip() or "UNBRANDED", str(rec.get("Model") or "").strip())
         cust = str(rec.get("Customer") or "").strip() or "?"
+        serial = str(rec.get("Serial") or "").strip()
         lst = who.setdefault(key, [])
         for e in lst:
             if e[0] == cust:
                 e[1] += 1
+                e[2].append(serial)
                 break
         else:
-            lst.append([cust, 1])
+            lst.append([cust, 1, [serial]])
     return who
 
 
@@ -262,17 +264,18 @@ def _manual_groups(stock, booked, catalog, who=None):
     def counts(key):
         return stock.get(key, 0), booked.get(key, 0)
 
-    whoq = {k: [list(e) for e in v] for k, v in (who or {}).items()}
+    whoq = {k: [[e[0], e[1], list(e[2])] for e in v] for k, v in (who or {}).items()}
 
     def take_who(key, name, n):
-        """The first n booked units of this model as [(model, customer, units)] (for the cell comment)."""
+        """The first n booked units of this model as [(model, customer, [serials])] (for the cell comment)."""
         out = []
         for e in whoq.get(key, []):
             if n <= 0:
                 break
             m = min(n, e[1])
             if m:
-                out.append((name, e[0], m))
+                out.append((name, e[0], e[2][:m]))
+                e[2] = e[2][m:]
                 e[1] -= m
                 n -= m
         return out
@@ -453,12 +456,18 @@ def _fill_manual_sheet(ws, groups, title="Available Stock"):
                 ws.cell(row=r, column=c, value=v if v != "" else None)
             ws.cell(row=r, column=8, value=f"=F{r}-G{r}")
             if row["booked"] and row.get("who"):          # hover the Booking number: who booked what
-                merged = {}
-                for mname, cust, q in row["who"]:
-                    merged[(mname, cust)] = merged.get((mname, cust), 0) + q
-                cm = Comment("Booked:\n" + "\n".join(f"{m} ({q}) - {c}" for (m, c), q in merged.items()),
-                             "VRE AC Stock")
-                cm.width, cm.height = 280, 22 * (len(merged) + 2)
+                by_cust = {}                       # customer -> {model: [serials]}
+                for mname, cust, sers in row["who"]:
+                    by_cust.setdefault(cust, {}).setdefault(mname, []).extend(sers)
+                blocks, longest = [], 0
+                for cust, models in by_cust.items():
+                    qty = max(len(v) for v in models.values())          # sets booked by this customer
+                    lines = [f"BOOKED ({qty}) : {cust}"] + [f"{m} : {' , '.join(v)}" for m, v in models.items()]
+                    longest = max(longest, *(len(x) for x in lines))
+                    blocks.append("\n".join(lines))
+                cm = Comment("\n\n".join(blocks), "VRE AC Stock")
+                cm.width = max(220, 8 * longest + 30)
+                cm.height = 20 * (sum(b.count("\n") + 1 for b in blocks) + len(blocks)) + 20
                 ws.cell(row=r, column=7).comment = cm
             if has_note and row["note"]:
                 nc = ws.cell(row=r, column=9, value=row["note"])

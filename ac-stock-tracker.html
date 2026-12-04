@@ -4553,11 +4553,11 @@ body.theme-light #view-available .avail-export-btn.has-ticks { color: #fff; }
 .cat-head .cat-sp { flex: 1; }
 .cat-search { width: 180px; }
 .cat-scroll { overflow: auto; padding: 0 16px; min-height: 120px; max-height: calc(100vh - 345px); }
-.cat-table { width: 100%; border-collapse: collapse; }
+.cat-table { width: 100%; border-collapse: collapse; table-layout: fixed; }   /* Category, Type and Pair share the free width equally */
 .cat-table th { position: sticky; top: 0; z-index: 1; background: var(--surface); text-align: left; color: var(--text-muted); font-size: 11px; font-weight: 600;
   text-transform: uppercase; letter-spacing: .04em; padding: 9px 6px; border-bottom: 1px solid var(--border); }
 .cat-table td { padding: 5px 6px; border-bottom: 1px solid var(--border); }
-.cat-table td.cat-m { font-family: Consolas, monospace; font-size: 12.5px; white-space: nowrap; }
+.cat-table td.cat-m { font-family: Consolas, monospace; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cat-table select, .cat-table input { width: 100%; min-width: 0; background: var(--surface3); color: var(--text); border: 1px solid var(--border-light); border-radius: 6px; padding: 4px 7px; font: inherit; font-size: 12.5px; }
 .cat-table input.cat-hp { width: 62px; text-align: center; }
 .cat-table select:focus, .cat-table input:focus { outline: none; border-color: var(--green-bright); }
@@ -10071,7 +10071,7 @@ body:not(.theme-light) .licm-banner-chip { background: rgba(255,255,255,.08); }
     </div>
     <div class="cat-scroll">
       <table class="cat-table">
-        <thead><tr><th style="width:165px">Model</th><th>Category</th><th style="width:108px">Type</th><th style="width:64px">HP</th><th style="width:250px">Pair (outdoor)</th><th style="width:92px"></th></tr></thead>
+        <thead><tr><th style="width:150px">Model</th><th>Category</th><th>Type</th><th style="width:76px">HP</th><th>Pair (outdoor)</th><th style="width:104px"></th></tr></thead>
         <tbody id="cat-body"></tbody>
       </table>
       <div class="cat-empty" id="cat-empty" style="display:none;"></div>

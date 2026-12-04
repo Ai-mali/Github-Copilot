@@ -4,6 +4,9 @@ Newest first. **Every change adds an entry here and bumps `VERSION`** (one line,
 Version rule: `MAJOR.MINOR.PATCH` - PATCH = small fix / polish, MINOR = new feature or Excel schema change, MAJOR = big redesign.
 The version shows under the app name in the title bar and in the exe file name (`VRE AC Stock v<version>.exe`).
 
+## 1.4.36 - 2026-12-04
+- Changed: Group export - every row is one indoor with one outdoor. Only outdoors that really supply units are written; an indoor that uses two outdoors gets two rows (e.g. FCFC71AV1F/RZFC71AGV19 12 and FCFC71AV1F/RZFC71AGV1 5). An indoor that uses none keeps one row with its first outdoor. The pool counting is unchanged; leftovers still show in the Note column ("N x ... without indoor / without outdoor").
+
 ## 1.4.35 - 2026-12-03
 - Changed: exporting ticked brands keeps one sheet per brand (like the standard export) but each sheet now uses the Group format with the pairs (groups I, II, III, indoor/outdoor on one row, Note column). The pool is counted inside each brand's sheet. The Broken sheet lists only the ticked brands.
 

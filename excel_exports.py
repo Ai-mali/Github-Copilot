@@ -285,10 +285,8 @@ def _manual_groups(stock, booked, catalog):
             si, bi = counts(ik) if ik else (0, 0)
             iname = ik[1] if ik else t["model"]
             need_s, need_b, parts = si, bi, []
-            onames = []
             for o, ok in zip(t["outs"], oks):
                 oname = ok[1] if ok else o
-                onames.append(oname)
                 if ok:
                     consumed.add(ok)
                 rem = pool.setdefault((b, o.lower()), list(counts(ok)) if ok else [0, 0])
@@ -297,22 +295,22 @@ def _manual_groups(stock, booked, catalog):
                 rem[1] -= take_b
                 need_s -= take_s
                 need_b -= take_b
-                parts.append((oname, take_s))
+                parts.append((o, oname, take_s, take_b))
             if ik:
                 consumed.add(ik)
-            s = sum(n for _, n in parts)
-            bk = (bi - need_b)
-            notes = []
-            if (len(t["outs"]) > 1 or any(outdoor_of[o.lower()] > 1 for o in t["outs"])) and s:
-                notes.append(" + ".join(f"{n} x{c}" for n, c in parts if c))
-            if si + bi > s + bk:
-                notes.append(f"{si + bi - s - bk} x {iname} without outdoor")
-            row = {"cat": t["category"] or "Other", "ord": len(rows), "type": t["type"],
-                   "model": "/".join([iname] + onames), "hp": t["hp"], "brand": b,
-                   "stock": s, "booked": bk, "note": "; ".join(notes)}
-            rows.append(row)
-            for o in t["outs"]:
-                last_row[(b, o.lower())] = (row, onames[t["outs"].index(o)])
+            # one row per outdoor that really supplies units: always one indoor + one outdoor.
+            # An indoor that uses none of its outdoors keeps one row with the first outdoor.
+            used = [x for x in parts if x[2] or x[3]] or parts[:1]
+            lone = need_s + need_b              # indoor units left without an outdoor
+            for n, (o, oname, ts, tb) in enumerate(used):
+                note = f"{need_s + need_b} x {iname} without outdoor" if lone and n == len(used) - 1 else ""
+                row = {"cat": t["category"] or "Other", "ord": len(rows), "type": t["type"],
+                       "model": f"{iname}/{oname}", "hp": t["hp"], "brand": b,
+                       "stock": ts, "booked": tb, "note": note}
+                rows.append(row)
+                last_row[(b, o.lower())] = (row, oname)
+            for o, oname, _, _ in parts:        # an unused outdoor can still show its leftover on the last row
+                last_row.setdefault((b, o.lower()), (rows[-1], oname))
     for (b, o), (row, oname) in last_row.items():     # outdoor units nobody used
         left = sum(pool.get((b, o), [0, 0]))
         if left > 0:

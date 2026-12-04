@@ -4,6 +4,9 @@ Newest first. **Every change adds an entry here and bumps `VERSION`** (one line,
 Version rule: `MAJOR.MINOR.PATCH` - PATCH = small fix / polish, MINOR = new feature or Excel schema change, MAJOR = big redesign.
 The version shows under the app name in the title bar and in the exe file name (`VRE AC Stock v<version>.exe`).
 
+## 1.4.40 - 2026-12-04
+- Changed: the warranty of a booking does not run before the unit is dispatched. While a unit is Booked or Due its Warranty column shows "Not started" (and the Sell Record Excel export says the same); the 12 months start from the Release Now date/time. Moving a booking to a new date no longer changes any warranty because none has started.
+
 ## 1.4.39 - 2026-12-04
 - Changed: a booking (Sold with a future Date Out) is no longer released automatically when its date and time arrive. It stays booked (and keeps counting under Booking in the Available export) until you click the calendar icon on its row and choose Release Now, or move it with Save New Date. When the date has arrived the yellow "Booked" pill turns into an orange "Due" pill. Bookings made before this version are kept booked automatically the first time the new version opens.
 - Changed: Sell Record - removed the small calendar icons in front of the Date In and Dispatched dates (they overlapped the date). The Sell Record Excel export shows Booked / Due / Dispatched. How it is stored: a held booking's Batch id ends with "~H"; Release Now removes it (no new Excel column).

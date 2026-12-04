@@ -474,6 +474,8 @@ def build_available_manual_workbook(records, now=None, returns=None, catalog=Non
 
 def _warranty_label(w: dict) -> str:
     """Same wording the app shows: 'Active · 366 days' / Expiring / Expired."""
+    if w.get("pending"):
+        return "Not started"
     st, days = w.get("status"), w.get("daysRemaining")
     if st == "active":
         return f"Active · {days} days"

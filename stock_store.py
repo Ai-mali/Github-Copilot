@@ -116,6 +116,15 @@ def parse_datetime_safe(s: str) -> datetime.datetime | None:
         return None
 
 
+def booking_warranty(rec) -> dict:
+    """Warranty of a sold unit. A booking (held, or still dated in the future) has not
+    been dispatched yet, so its warranty has not started: it only starts at Release Now."""
+    dt = parse_datetime_safe(str(rec.get("Date Out") or ""))
+    if is_held(rec.get("Batch")) or (dt and dt > datetime.datetime.now()):
+        return {"status": "none", "pending": True}
+    return compute_warranty(str(rec.get("Date Out") or ""))
+
+
 def _add_months(d: datetime.date, months: int) -> datetime.date:
     try:
         year = d.year + (d.month + months - 1) // 12
@@ -791,7 +800,7 @@ class StockStore:
                 "batch": str(r.get("Batch") or ""),
                 "document": dict(self.serial_provenance.get(
                     _provenance_key(r["Model"], r["Serial"]), {})),
-                "warranty": compute_warranty(str(r["Date Out"]))}
+                "warranty": booking_warranty(r)}
                for r in self.records if str(r["Status"]).strip() == SOLD]
         return out
 

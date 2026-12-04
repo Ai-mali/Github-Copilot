@@ -11103,7 +11103,7 @@ body:not(.theme-light) .licm-banner-chip { background: rgba(255,255,255,.08); }
       <!-- Impact notice (text only — the backend moves warranty dates) -->
       <div class="rs-banner">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-        <p style="margin:0;">The whole booking moves together. <b>Warranty dates follow the new delivery date</b> automatically. A booking is never released by itself: when its date arrives it shows <b>Due</b> until you click <b>Release Now</b>.</p>
+        <p style="margin:0;">The whole booking moves together. <b>The warranty starts only when the booking is released</b> (Release Now). A booking is never released by itself: when its date arrives it shows <b>Due</b> until you click <b>Release Now</b>.</p>
       </div>
     </div>
     <div class="modal-footer" style="display:flex; justify-content:space-between; gap:8px;">
@@ -16608,6 +16608,7 @@ function tlDateInLabel(items) {
    units that differ -> 'Mixed' (amber). */
 function tlWarrantyLabel(w) {
   w = w || {};
+  if (w.pending) return 'Not started';      // booking: the warranty starts when it is released
   if (w.status === 'active')   return `Active \u00b7 ${w.daysRemaining} days`;
   if (w.status === 'expiring') return `Expiring \u00b7 ${w.daysRemaining} days`;
   if (w.status === 'expired')  return 'Expired';
@@ -16624,7 +16625,7 @@ function tlWarrantyCell(items) {
   }
   const w = items[0].warranty || {};
   const word = { active: 'Active', expiring: 'Expiring soon', expired: 'Expired' }[w.status] || '';
-  const title = w.expiry ? ` title="${word}: warranty ${w.status === 'expired' ? 'expired' : 'expires'} ${escapeHtml(fmtDMY(w.expiry))}"` : '';
+  const title = w.pending ? ' title="Booking: the warranty starts when it is released (Release Now)"' : w.expiry ? ` title="${word}: warranty ${w.status === 'expired' ? 'expired' : 'expires'} ${escapeHtml(fmtDMY(w.expiry))}"` : '';
   /* green / amber / red dot says the state; only the days are written (the word is in the tooltip) */
   const txt = (w.status === 'active' || w.status === 'expiring') ? `${w.daysRemaining} days` : tlWarrantyLabel(w);
   return `<span class="tl-warr ${tlWarrantyCls(w)}"${title}>${w.status && w.status !== 'none' ? '<i></i>' : ''}${escapeHtml(txt)}</span>`;

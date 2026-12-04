@@ -4,6 +4,9 @@ Newest first. **Every change adds an entry here and bumps `VERSION`** (one line,
 Version rule: `MAJOR.MINOR.PATCH` - PATCH = small fix / polish, MINOR = new feature or Excel schema change, MAJOR = big redesign.
 The version shows under the app name in the title bar and in the exe file name (`VRE AC Stock v<version>.exe`).
 
+## 1.4.41 - 2026-12-04
+- Changed: the "Release Now" button of a booking is now **Release** and dispatches the unit with the date and time chosen in the window (it used to ignore them and always use the current moment). A booking whose date has arrived (Due) opens on today and the current time, so a plain click still dispatches now. Release is disabled for a date before the unit's Date In or a time in the future (use Save New Date to move a booking). The warranty starts from the released date and time.
+
 ## 1.4.40 - 2026-12-04
 - Changed: the warranty of a booking does not run before the unit is dispatched. While a unit is Booked or Due its Warranty column shows "Not started" (and the Sell Record Excel export says the same); the 12 months start from the Release Now date/time. Moving a booking to a new date no longer changes any warranty because none has started.
 

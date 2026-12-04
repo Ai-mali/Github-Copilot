@@ -11103,7 +11103,7 @@ body:not(.theme-light) .licm-banner-chip { background: rgba(255,255,255,.08); }
       <!-- Impact notice (text only — the backend moves warranty dates) -->
       <div class="rs-banner">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-        <p style="margin:0;">The whole booking moves together. <b>The warranty starts only when the booking is released</b> (Release Now). A booking is never released by itself: when its date arrives it shows <b>Due</b> until you click <b>Release Now</b>.</p>
+        <p style="margin:0;">The whole booking moves together. <b>The warranty starts only when the booking is released</b> (Release). A booking is never released by itself: when its date arrives it shows <b>Due</b> until you click <b>Release</b>, which dispatches it with the date and time above (not later than now).</p>
       </div>
     </div>
     <div class="modal-footer" style="display:flex; justify-content:space-between; gap:8px;">
@@ -11111,7 +11111,7 @@ body:not(.theme-light) .licm-banner-chip { background: rgba(255,255,255,.08); }
       <div style="display:flex; gap:8px;">
         <button class="btn btn-primary" id="rs-release-btn" onclick="doReleaseNow()" style="background:var(--green); border-color:var(--green);">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"></path></svg>
-          Release Now
+          Release
         </button>
         <button class="btn btn-primary" id="rs-save-btn" onclick="doReschedule()" style="background:#f59e0b; border-color:#f59e0b; color:#111;">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"></path></svg>
@@ -16477,7 +16477,7 @@ function isTrackBooked(r) {
   const t = parseDateTimeAny(r && r.dateOut);
   return !!t && t.getTime() > Date.now();
 }
-/* booked, but the dispatch date/time has arrived: waiting for Release Now */
+/* booked, but the dispatch date/time has arrived: waiting for Release */
 function isTrackDue(r) {
   if (!isTrackBooked(r)) return false;
   const t = parseDateTimeAny(r && r.dateOut);
@@ -16625,7 +16625,7 @@ function tlWarrantyCell(items) {
   }
   const w = items[0].warranty || {};
   const word = { active: 'Active', expiring: 'Expiring soon', expired: 'Expired' }[w.status] || '';
-  const title = w.pending ? ' title="Booking: the warranty starts when it is released (Release Now)"' : w.expiry ? ` title="${word}: warranty ${w.status === 'expired' ? 'expired' : 'expires'} ${escapeHtml(fmtDMY(w.expiry))}"` : '';
+  const title = w.pending ? ' title="Booking: the warranty starts when it is released (Release)"' : w.expiry ? ` title="${word}: warranty ${w.status === 'expired' ? 'expired' : 'expires'} ${escapeHtml(fmtDMY(w.expiry))}"` : '';
   /* green / amber / red dot says the state; only the days are written (the word is in the tooltip) */
   const txt = (w.status === 'active' || w.status === 'expiring') ? `${w.daysRemaining} days` : tlWarrantyLabel(w);
   return `<span class="tl-warr ${tlWarrantyCls(w)}"${title}>${w.status && w.status !== 'none' ? '<i></i>' : ''}${escapeHtml(txt)}</span>`;
@@ -17035,7 +17035,13 @@ function openRescheduleModal(gi) {
   let rsMin = null;
   g.items.forEach(it => { const d = parseDateAny(it.dateIn); if (d && (!rsMin || d > rsMin)) rsMin = d; });
   _rescheduleCtx.minDate = rsMin;
-  initDatePicker('reschedule-date-picker', orig.date || todayIso, renderReschedule, {
+  /* a booking whose date has arrived opens on today / the current time, so Release dispatches it now
+     unless you pick the real dispatch date */
+  const od = parseDateTimeAny(g.dateOut);
+  const start = (od && od.getTime() <= Date.now())
+    ? { date: todayIso, time: `${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}` }
+    : orig;
+  initDatePicker('reschedule-date-picker', start.date || todayIso, renderReschedule, {
     presets: RS_PRESETS,        // Today / Tomorrow / +7 Days
     minDate: rsMin              // never earlier than the units' Date In
   });
@@ -17047,7 +17053,7 @@ function openRescheduleModal(gi) {
   if (del) del.textContent = d
     ? `${fmtDMY(d)} \u00b7 ${orig.time}`
     : fmtDMY(g.dateOut || '—');
-  document.getElementById('rs-time').value = orig.time;
+  document.getElementById('rs-time').value = start.time;
   document.getElementById('reschedule-modal').classList.add('open');
   renderReschedule();
   setTimeout(() => {
@@ -17106,6 +17112,15 @@ function renderReschedule() {
     line.className = 'rs-line rs-line-bad';
   }
   if (saveBtn) saveBtn.disabled = rsBad || rsSaveDisabled(orig, cur, todayIso);
+  /* Release dispatches with the date + time above: not before the Date In, not in the future */
+  const relBtn = document.getElementById('rs-release-btn');
+  if (relBtn) {
+    const picked = cur.date ? parseDateTimeAny(`${cur.date} ${cur.time || '00:00'}`) : null;
+    const future = !!picked && picked.getTime() > Date.now();
+    relBtn.disabled = !cur.date || rsBad || future;
+    relBtn.title = future ? 'Release dispatches the unit, so the date and time cannot be in the future. Use Save New Date to move the booking.'
+      : 'Dispatch with the date and time above';
+  }
 }
 
 function rsQuickPick(offset) {
@@ -17262,11 +17277,13 @@ async function doReschedule() {
 
 async function doReleaseNow() {
   if (!_rescheduleCtx) return;
-  const now = new Date();
-  const nowIso = formatDateISO(now);
-  const hours = String(now.getHours()).padStart(2, '0');
-  const minutes = String(now.getMinutes()).padStart(2, '0');
-  const newDate = `${nowIso} ${hours}:${minutes}`;
+  const relBtn = document.getElementById('rs-release-btn');
+  if (relBtn && relBtn.disabled) return;
+  const st = DatePickerState['reschedule-date-picker'];
+  if (!st || !st.selectedDate) { showToast('Pick the dispatch date.'); return; }
+  const tmEl = document.getElementById('rs-time');
+  const tm = tmEl && /^\d{2}:\d{2}$/.test(tmEl.value) ? tmEl.value : '07:00';
+  const newDate = `${formatDateISO(st.selectedDate)} ${tm}`;      // the date and time shown in the window
   try {
     const res = await apiPost('/api/sales/reschedule', {
       batch: _rescheduleCtx.batch,
@@ -17276,7 +17293,7 @@ async function doReleaseNow() {
       release: true
     });
     closeReschedule();
-    showToast(`Booking released and dispatched now (${tlFmtDateTime(newDate)}) — ${(res.serials || []).length} unit(s) updated.`);
+    showToast(`Booking released and dispatched (${tlFmtDateTime(newDate)}) — ${(res.serials || []).length} unit(s) updated.`);
     await refreshData();
   } catch (e) {
     showToast('Release failed: ' + e.message);

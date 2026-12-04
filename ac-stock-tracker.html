@@ -4544,7 +4544,7 @@ body.theme-light #view-available .avail-export-btn.has-ticks { color: #fff; }
   background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.35); color: var(--amber-ink); font-size: 12px; }
 #avail-catalog-note b { font-weight: 700; }
 #avail-catalog-note .cat-note-sp { flex: 1; }
-.modal-dialog.catalog-dialog { max-width: 940px; display: flex; flex-direction: column; max-height: calc(100vh - 40px); }
+.modal-dialog.catalog-dialog { max-width: min(1180px, 96vw); display: flex; flex-direction: column; max-height: calc(100vh - 40px); }
 .cat-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 16px; }
 .cat-tabs { display: flex; gap: 4px; }
 .cat-tab { padding: 3px 11px; border-radius: 999px; border: 1px solid var(--border-light); background: var(--surface2); color: var(--text-muted); cursor: pointer; font-size: 12px; font-family: inherit; }
@@ -4555,11 +4555,11 @@ body.theme-light #view-available .avail-export-btn.has-ticks { color: #fff; }
 .cat-scroll { overflow: auto; padding: 0 16px; min-height: 120px; max-height: calc(100vh - 345px); }
 .cat-table { width: 100%; border-collapse: collapse; table-layout: fixed; }   /* Category, Type and Pair share the free width equally */
 .cat-table th { position: sticky; top: 0; z-index: 1; background: var(--surface); text-align: left; color: var(--text-muted); font-size: 11px; font-weight: 600;
-  text-transform: uppercase; letter-spacing: .04em; padding: 9px 6px; border-bottom: 1px solid var(--border); }
+  text-transform: uppercase; letter-spacing: .04em; padding: 9px 6px; border-bottom: 1px solid var(--border); text-align: center; }
 .cat-table td { padding: 5px 6px; border-bottom: 1px solid var(--border); }
 .cat-table td.cat-m { font-family: Consolas, monospace; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cat-table select, .cat-table input { width: 100%; min-width: 0; background: var(--surface3); color: var(--text); border: 1px solid var(--border-light); border-radius: 6px; padding: 4px 7px; font: inherit; font-size: 12.5px; }
-.cat-table input.cat-hp { width: 62px; text-align: center; }
+.cat-table input.cat-hp { width: 100%; text-align: center; }
 .cat-table select:focus, .cat-table input:focus { outline: none; border-color: var(--green-bright); }
 .cat-table tr.cat-need td { background: rgba(245,158,11,.12); }
 .cat-table tr.cat-need td.cat-m::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #f59e0b; margin-right: 7px; }
@@ -10071,7 +10071,7 @@ body:not(.theme-light) .licm-banner-chip { background: rgba(255,255,255,.08); }
     </div>
     <div class="cat-scroll">
       <table class="cat-table">
-        <thead><tr><th style="width:150px">Model</th><th>Category</th><th>Type</th><th style="width:76px">HP</th><th>Pair (outdoor)</th><th style="width:104px"></th></tr></thead>
+        <thead><tr><th style="width:250px">Model</th><th>Category</th><th>Type</th><th style="width:104px">HP</th><th>Pair (outdoor)</th><th style="width:104px"></th></tr></thead>
         <tbody id="cat-body"></tbody>
       </table>
       <div class="cat-empty" id="cat-empty" style="display:none;"></div>
@@ -17961,7 +17961,7 @@ function catRender() {
       ? `<input class="cat-model" type="text" data-f="model" placeholder="Model name" autocomplete="off" value="${e(r.model)}" onchange="catChange(${r.id},'model',this.value,this)" oninput="catPreview(${r.id},'model',this.value)">`
       : e(r.model);
     return `<tr data-id="${r.id}">
-      <td class="cat-m">${modelCell}</td>
+      <td class="cat-m" title="${e(r.model)}">${modelCell}</td>
       <td>${cell(r, 'category', 'Choose or type')}</td>
       <td>${cell(r, 'type', 'Choose...')}</td>
       <td><input class="cat-hp" type="text" data-f="hp" inputmode="decimal" value="${e(r.hp)}" onchange="catChange(${r.id},'hp',this.value,this)" oninput="catPreview(${r.id},'hp',this.value)"></td>

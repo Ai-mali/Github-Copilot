@@ -4,6 +4,9 @@ Newest first. **Every change adds an entry here and bumps `VERSION`** (one line,
 Version rule: `MAJOR.MINOR.PATCH` - PATCH = small fix / polish, MINOR = new feature or Excel schema change, MAJOR = big redesign.
 The version shows under the app name in the title bar and in the exe file name (`VRE AC Stock v<version>.exe`).
 
+## 1.4.38 - 2026-12-04
+- Fixed: in the Model Catalog long model names (e.g. fan models) and long HP values (e.g. "7024M3/H") were cut off. The window is wider on large screens (up to 1180 px, never wider than the screen), the Model and HP columns are wider and hovering a model shows its full name. The column headers are now centred.
+
 ## 1.4.37 - 2026-12-04
 - Fixed: in the Model Catalog the Category and Type boxes were narrow and cut the text ("Ceiling Cassette", "VRF FCU Wall M...") while space was left on the right. Category, Type and Pair (outdoor) now share the free width equally.
 

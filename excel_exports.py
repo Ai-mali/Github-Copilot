@@ -342,7 +342,7 @@ def _manual_groups(stock, booked, catalog):
     return out
 
 
-def _fill_manual_sheet(ws, groups):
+def _fill_manual_sheet(ws, groups, title="Available Stock"):
     """NO | Type | Model | Horse power | Brand | TOTAL | Booking | Balance
     with a numbered (I, II, ...) grey heading row for each group."""
     ws.sheet_view.zoomScale = 85
@@ -353,7 +353,7 @@ def _fill_manual_sheet(ws, groups):
 
     ws.merge_cells(f"A1:{last}1")
     t = ws["A1"]
-    t.value = "Available Stock"
+    t.value = title
     t.font = Font(name=_MFONT, bold=True, size=20, color="000000")
     t.fill = _TITLE_FILL
     t.border = _MBORDER
@@ -439,15 +439,32 @@ def build_available_manual_workbook(records, now=None, returns=None, catalog=Non
     if catalog is None:
         catalog = model_catalog.seed_entries()
     stock, booked = _count_stock(records, now)
-    if brands:                       # only the ticked brands (several brands -> one sheet, Brand column)
-        want = {str(b).strip().upper() for b in brands}
-        stock = {k: v for k, v in stock.items() if k[0].upper() in want}
-        booked = {k: v for k, v in booked.items() if k[0].upper() in want}
-        records = [r for r in records if str(r.get("Brand") or "").strip().upper() in want]
     wb = Workbook()
-    ws = wb.active
-    ws.title = "Available"
-    _fill_manual_sheet(ws, _manual_groups(stock, booked, catalog))
+    if brands:                       # ticked brands: one sheet per brand, each in the group (pair) layout
+        want = []
+        for b in brands:
+            b = str(b).strip().upper()
+            if b and b not in want:
+                want.append(b)
+        used, first = set(), True
+        for b in sorted(want):
+            st = {k: v for k, v in stock.items() if k[0].upper() == b}
+            bk = {k: v for k, v in booked.items() if k[0].upper() == b}
+            groups = _manual_groups(st, bk, catalog)
+            if not groups:
+                continue                  # brand with no units: no sheet
+            name = next(k[0] for k in list(st) + list(bk))
+            ws = wb.active if first else wb.create_sheet()
+            first = False
+            ws.title = _sheet_title(name, used)
+            _fill_manual_sheet(ws, groups, title=f"Available Stock - {name}")
+        if first:
+            return b""
+        records = [r for r in records if str(r.get("Brand") or "").strip().upper() in set(want)]
+    else:
+        ws = wb.active
+        ws.title = "Available"
+        _fill_manual_sheet(ws, _manual_groups(stock, booked, catalog))
     broken = _broken_rows(records, returns)
     if broken:
         _fill_broken_sheet(wb.create_sheet("Broken"), broken)

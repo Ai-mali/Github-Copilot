@@ -4,6 +4,9 @@ Newest first. **Every change adds an entry here and bumps `VERSION`** (one line,
 Version rule: `MAJOR.MINOR.PATCH` - PATCH = small fix / polish, MINOR = new feature or Excel schema change, MAJOR = big redesign.
 The version shows under the app name in the title bar and in the exe file name (`VRE AC Stock v<version>.exe`).
 
+## 1.4.35 - 2026-12-03
+- Changed: exporting ticked brands keeps one sheet per brand (like the standard export) but each sheet now uses the Group format with the pairs (groups I, II, III, indoor/outdoor on one row, Note column). The pool is counted inside each brand's sheet. The Broken sheet lists only the ticked brands.
+
 ## 1.4.34 - 2026-12-03
 - Fixed: in the Model Catalog the Pair (outdoor) box was too narrow for several outdoor models and cut the text. The column is now wider and hovering the box shows the full list.
 

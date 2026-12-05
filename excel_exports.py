@@ -360,15 +360,7 @@ def _manual_groups(stock, booked, catalog, who=None):
                 rb -= bk_n
                 ib = min(take, bi_left)                 # booked indoor units on this row
                 bi_left -= ib
-                if ib and tbo:
-                    bnote = f"Booked: {ib} sets" if ib == tbo else f"Booked: {ib} x {iname} + {tbo} x {oname}"
-                elif ib:
-                    bnote = f"Booked: {ib} x {iname} (indoor only)"
-                elif tbo:
-                    bnote = f"Booked: {tbo} x {oname} (outdoor only)"
-                else:
-                    bnote = ""
-                note = "; ".join(x for x in (bnote, f"{lone} x {iname} without outdoor" if lone and n == len(used) - 1 else "") if x)
+                note = f"{lone} x {iname} without outdoor" if lone and n == len(used) - 1 else ""   # who booked what: see the Booking cell comment
                 row = {"cat": t["category"] or "Other", "ord": len(rows), "type": t["type"],
                        "model": f"{iname}/{oname}", "hp": t["hp"], "brand": b,
                        "stock": take - bk_n, "booked": bk_n, "note": note,

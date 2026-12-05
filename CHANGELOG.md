@@ -4,6 +4,9 @@ Newest first. **Every change adds an entry here and bumps `VERSION`** (one line,
 Version rule: `MAJOR.MINOR.PATCH` - PATCH = small fix / polish, MINOR = new feature or Excel schema change, MAJOR = big redesign.
 The version shows under the app name in the title bar and in the exe file name (`VRE AC Stock v<version>.exe`).
 
+## 1.4.49 - 2026-12-05
+- Changed: Group export - the Note column no longer repeats the booking ("Booked: 4 x ... + 2 x ..."); what is booked, by whom and with which serials is in the Booking cell comment. The Note keeps only the "without indoor / without outdoor" leftovers.
+
 ## 1.4.48 - 2026-12-04
 - Changed: Group export - the Booking cell comment now tells sets from single pieces: "BOOKED (1Set + 2PCS) : CUSTOMER", "BOOKED (2Set)" when a customer booked complete indoor + outdoor sets, "BOOKED (2PCS)" when only the indoor or only the outdoor is booked. Every model line shows its quantity and serials, e.g. "RZFC71AGV19 (2PCS) : K000813 , K000850". Rows without a pair always count in PCS.
 

@@ -266,7 +266,7 @@ def _manual_groups(stock, booked, catalog, who=None):
 
     whoq = {k: [[e[0], e[1], list(e[2])] for e in v] for k, v in (who or {}).items()}
 
-    def take_who(key, name, n):
+    def take_who(key, name, n, role="x"):
         """The first n booked units of this model as [(model, customer, [serials])] (for the cell comment)."""
         out = []
         for e in whoq.get(key, []):
@@ -274,7 +274,7 @@ def _manual_groups(stock, booked, catalog, who=None):
                 break
             m = min(n, e[1])
             if m:
-                out.append((name, e[0], e[2][:m]))
+                out.append((name, e[0], e[2][:m], role))
                 e[2] = e[2][m:]
                 e[1] -= m
                 n -= m
@@ -324,7 +324,7 @@ def _manual_groups(stock, booked, catalog, who=None):
                 rows.append({"cat": cat, "ord": len(rows), "type": t["type"],
                              "model": ik[1], "hp": t["hp"], "brand": b,
                              "stock": s, "booked": bk, "note": note,
-                             "who": take_who(ik, ik[1], bk)})
+                             "who": take_who(ik, ik[1], bk, "x")})
                 continue
             si, bi = counts(ik) if ik else (0, 0)
             iname = ik[1] if ik else t["model"]
@@ -372,7 +372,7 @@ def _manual_groups(stock, booked, catalog, who=None):
                 row = {"cat": t["category"] or "Other", "ord": len(rows), "type": t["type"],
                        "model": f"{iname}/{oname}", "hp": t["hp"], "brand": b,
                        "stock": take - bk_n, "booked": bk_n, "note": note,
-                       "who": (take_who(ik, iname, ib) if ik else []) + (take_who(ok, oname, tbo) if ok else [])}
+                       "who": (take_who(ik, iname, ib, "i") if ik else []) + (take_who(ok, oname, tbo, "o") if ok else [])}
                 rows.append(row)
                 last_row[(b, o.lower())] = (row, oname)
             for o, oname, _, _, _ in parts:     # an unused outdoor can still show its leftover on the last row
@@ -399,7 +399,7 @@ def _manual_groups(stock, booked, catalog, who=None):
         s, bk = counts(k)
         other.append({"cat": "Other", "ord": 0, "type": "", "model": k[1], "hp": "",
                       "brand": k[0], "stock": s, "booked": bk,
-                      "note": "Not in model_catalog.xlsx", "who": take_who(k, k[1], bk)})
+                      "note": "Not in model_catalog.xlsx", "who": take_who(k, k[1], bk, "x")})
     if other:
         out = [g for g in out if g[0] != "Other"]
         out.append(("Other", other))
@@ -456,13 +456,18 @@ def _fill_manual_sheet(ws, groups, title="Available Stock"):
                 ws.cell(row=r, column=c, value=v if v != "" else None)
             ws.cell(row=r, column=8, value=f"=F{r}-G{r}")
             if row["booked"] and row.get("who"):          # hover the Booking number: who booked what
-                by_cust = {}                       # customer -> {model: [serials]}
-                for mname, cust, sers in row["who"]:
-                    by_cust.setdefault(cust, {}).setdefault(mname, []).extend(sers)
+                by_cust = {}                       # customer -> {model: [serials]}, indoor / outdoor / single counts
+                for mname, cust, sers, role in row["who"]:
+                    d = by_cust.setdefault(cust, {"m": {}, "i": 0, "o": 0, "x": 0})
+                    d["m"].setdefault(mname, []).extend(sers)
+                    d[role] += len(sers)
                 blocks, longest = [], 0
-                for cust, models in by_cust.items():
-                    qty = max(len(v) for v in models.values())          # sets booked by this customer
-                    lines = [f"BOOKED ({qty}) : {cust}"] + [f"{m} : {' , '.join(v)}" for m, v in models.items()]
+                for cust, d in by_cust.items():
+                    sets = min(d["i"], d["o"])                         # complete indoor + outdoor sets
+                    pcs = d["i"] + d["o"] - 2 * sets + d["x"]          # single units
+                    parts = ([f"{sets}Set"] if sets else []) + ([f"{pcs}PCS"] if pcs else [])
+                    lines = [f"BOOKED ({' + '.join(parts)}) : {cust}"] + \
+                            [f"{m} ({len(v)}PCS) : {' , '.join(v)}" for m, v in d["m"].items()]
                     longest = max(longest, *(len(x) for x in lines))
                     blocks.append("\n".join(lines))
                 cm = Comment("\n\n".join(blocks), "VRE AC Stock")

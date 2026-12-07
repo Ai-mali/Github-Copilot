@@ -4,6 +4,9 @@ Newest first. **Every change adds an entry here and bumps `VERSION`** (one line,
 Version rule: `MAJOR.MINOR.PATCH` - PATCH = small fix / polish, MINOR = new feature or Excel schema change, MAJOR = big redesign.
 The version shows under the app name in the title bar and in the exe file name (`VRE AC Stock v<version>.exe`).
 
+## 1.4.50 - 2026-12-05
+- Fixed: Group export - sets are now worked out from what is physically in stock. Balance = complete sets you can sell now: indoors in stock pair with outdoors in stock, and when the first listed outdoor runs out the next outdoor of the same indoor takes the rest (e.g. 16 x FCFC71AV1F/RZFC71AGV19 + 2 x FCFC71AV1F/RZFC71AGV1). Booking = booked sets (booked indoors paired with booked outdoors, spare outdoors absorb extra booked outdoors). The "N x outdoor without indoor" note counts the outdoors really loose in stock. The Booking cell comment lists every booked indoor and outdoor.
+
 ## 1.4.49 - 2026-12-05
 - Changed: Group export - the Note column no longer repeats the booking ("Booked: 4 x ... + 2 x ..."); what is booked, by whom and with which serials is in the Booking cell comment. The Note keeps only the "without indoor / without outdoor" leftovers.
 

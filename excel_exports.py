@@ -328,49 +328,66 @@ def _manual_groups(stock, booked, catalog, who=None):
                 continue
             si, bi = counts(ik) if ik else (0, 0)
             iname = ik[1] if ik else t["model"]
-            # sets are counted on the physical units (in stock + booked), so a booked indoor still pairs
-            # with an outdoor that is in stock; the Booking column counts the sets that are booked
-            need, parts, bo_row = si + bi, [], 0
+            # Phase 1 - sets you can sell now: indoors in stock pair with outdoors in stock, trying the
+            # outdoors in the catalog order (the next outdoor takes the indoors the first one cannot).
+            # Phase 2 - booked sets: booked indoors (and stock indoors that only have a booked outdoor)
+            # pair with booked outdoors first, then count as a booked set on a free outdoor without using it up.
+            parts = []
             for o, ok in zip(t["outs"], oks):
                 oname = ok[1] if ok else o
                 if ok:
                     consumed.add(ok)
                 if (b, o.lower()) not in pool:
                     so, bo = counts(ok) if ok else (0, 0)
-                    pool[(b, o.lower())] = [so + bo, bo]       # [units left, booked units left]
-                rem = pool[(b, o.lower())]
-                take = min(need, rem[0])
-                tb = min(take, rem[1])
-                rem[0] -= take
+                    pool[(b, o.lower())] = [so, bo]            # [in-stock outdoors not on a row, booked outdoors left]
+                parts.append([o, oname, 0, 0, ok])             # outdoor, name, sellable, booked, catalog key
+            si_left = si
+            for p in parts:
+                rem = pool[(b, p[0].lower())]
+                p[2] = min(si_left, rem[0])
+                rem[0] -= p[2]
+                si_left -= p[2]
+            need2 = si_left + bi
+            bo_pcs = [0] * len(parts)                          # booked outdoor pieces shown on each row
+            for n, p in enumerate(parts):
+                rem = pool[(b, p[0].lower())]
+                tb = min(need2, rem[1])
                 rem[1] -= tb
-                need -= take
-                bo_row += tb
-                parts.append((o, oname, take, tb, ok))
-            sets = sum(x[2] for x in parts)
-            rb = min(sets, max(bi, bo_row))                     # booked sets of this indoor row
+                need2 -= tb
+                p[3] += tb
+                bo_pcs[n] = tb
+            for p in parts:
+                f = min(need2, pool[(b, p[0].lower())][0])
+                need2 -= f
+                p[3] += f
             if ik:
                 consumed.add(ik)
             # one row per outdoor that really supplies units: always one indoor + one outdoor.
             # An indoor that uses none of its outdoors keeps one row with the first outdoor.
-            used = [x for x in parts if x[2]] or parts[:1]
+            used = [(p, bo_pcs[n]) for n, p in enumerate(parts) if p[2] + p[3]] or [(parts[0], 0)]
             bi_left = bi
-            lone = need                         # indoor units left without an outdoor
-            for n, (o, oname, take, tbo, ok) in enumerate(used):
-                bk_n = min(take, rb)
-                rb -= bk_n
+            lone = need2                        # indoor units left without an outdoor
+            for n, (p, tbo) in enumerate(used):
+                o, oname, sell, bk_n, ok = p
+                take = sell + bk_n
                 ib = min(take, bi_left)                 # booked indoor units on this row
                 bi_left -= ib
                 note = f"{lone} x {iname} without outdoor" if lone and n == len(used) - 1 else ""   # who booked what: see the Booking cell comment
                 row = {"cat": t["category"] or "Other", "ord": len(rows), "type": t["type"],
                        "model": f"{iname}/{oname}", "hp": t["hp"], "brand": b,
-                       "stock": take - bk_n, "booked": bk_n, "note": note,
+                       "stock": sell, "booked": bk_n, "note": note,
                        "who": (take_who(ik, iname, ib, "i") if ik else []) + (take_who(ok, oname, tbo, "o") if ok else [])}
                 rows.append(row)
                 last_row[(b, o.lower())] = (row, oname)
+            if bi_left and ik:                  # booked indoors that found no outdoor
+                rows[-1]["who"] = rows[-1]["who"] + take_who(ik, iname, bi_left, "i")
             for o, oname, _, _, _ in parts:     # an unused outdoor can still show its leftover on the last row
                 last_row.setdefault((b, o.lower()), (rows[-1], oname))
     for (b, o), (row, oname) in last_row.items():     # outdoor units nobody used
-        left = pool.get((b, o), [0, 0])[0]
+        bl = pool.get((b, o), [0, 0])[1]                # booked outdoors no set row showed: keep them in the comment
+        if bl and kmap.get((b, o)):
+            row["who"] = row["who"] + take_who(kmap[(b, o)], oname, bl, "o")
+        left = pool.get((b, o), [0, 0])[0]       # in-stock outdoors that no set row uses
         if left > 0:
             row["note"] = "; ".join(x for x in (row["note"], f"{left} x {oname} without indoor") if x)
 
